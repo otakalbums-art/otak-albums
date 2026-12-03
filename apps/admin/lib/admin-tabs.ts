@@ -16,7 +16,7 @@ export const ADMIN_TABS = [
   { key: "ftp", label: "Прийом з камер (Wi-Fi)", href: "/ftp-import" },
   { key: "album_types", label: "Типи альбомів", href: "/album-types" },
   { key: "mom_links", label: "Для мам", href: "/mom-links" },
-  { key: "backup", label: "Бекап-сервер", href: "/backup" },
+  { key: "backup", label: "Сховище", href: "/backup" },
 ] as const;
 
 export type TabKey = (typeof ADMIN_TABS)[number]["key"];

@@ -10,7 +10,7 @@
  * JPEG», CRM) — signOriginals(): сам вибирає Supabase чи B2 для кожного файлу.
  * Ключі B2 — у таблиці app_secrets (лише service_role) або в env B2_*.
  */
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export type StorageBackend = "supabase" | "b2";
@@ -131,3 +131,54 @@ export async function signOriginal(
 ) {
   return (await signOriginals(supabase, [ref], opts)).get(ref.storage_path) ?? null;
 }
+
+export type B2RunStatus = {
+  startedAt: string;
+  finishedAt: string;
+  moved: number;
+  bytesMoved: number;
+  failed: number;
+  failures: string[];
+  cleaned: number;
+  stoppedByDeadline: boolean;
+  pendingAfter: number | null;
+  bucket: { objects: number; bytes: number } | null;
+};
+
+/** Підсумок останньої нічної задачі (apps/admin/scripts/move-to-b2.mjs пише _status/last-run.json). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function readB2RunStatus(supabase: any): Promise<B2RunStatus | null> {
+  const config = await loadB2Config(supabase);
+  if (!config) return null;
+  try {
+    const r = await s3For(config).send(new GetObjectCommand({ Bucket: config.bucket, Key: "_status/last-run.json" }));
+    return JSON.parse((await r.Body?.transformToString()) ?? "null");
+  } catch {
+    return null; // ще не було жодного запуску
+  }
+}
+
+/** Обсяг кошика наживо (перебір усіх об'єктів — кілька запитів на кожні 1000 файлів). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function b2BucketStats(supabase: any): Promise<{ objects: number; bytes: number } | null> {
+  const config = await loadB2Config(supabase);
+  if (!config) return null;
+  const s3 = s3For(config);
+  let objects = 0;
+  let bytes = 0;
+  let token: string | undefined;
+  do {
+    const r = await s3.send(new ListObjectsV2Command({ Bucket: config.bucket, ContinuationToken: token, MaxKeys: 1000 }));
+    for (const o of r.Contents ?? []) {
+      if (o.Key?.startsWith("_status/")) continue;
+      objects++;
+      bytes += Number(o.Size ?? 0);
+    }
+    token = r.IsTruncated ? r.NextContinuationToken : undefined;
+  } while (token);
+  return { objects, bytes };
+}
+
+/** Запланований обсяг (2 ТБ) і ціна Backblaze B2 — для шкали на дашборді. */
+export const B2_PLAN_BYTES = 2e12;
+export const B2_PRICE_PER_TB = 6.95;

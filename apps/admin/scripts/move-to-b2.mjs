@@ -22,7 +22,7 @@
  * B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_ENDPOINT, B2_REGION, FTP_CONTROL_SECRET (для push).
  */
 import { createClient } from "@supabase/supabase-js";
-import { S3Client, PutObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs";
@@ -141,6 +141,37 @@ async function cleanupDeleted() {
   return removed;
 }
 
+/** Скільки займає кошик (без службової папки _status/). */
+async function bucketStats() {
+  let objects = 0;
+  let bytes = 0;
+  let token;
+  do {
+    const r = await s3.send(new ListObjectsV2Command({ Bucket: BUCKET, ContinuationToken: token, MaxKeys: 1000 }));
+    for (const o of r.Contents ?? []) {
+      if (o.Key.startsWith("_status/")) continue;
+      objects++;
+      bytes += Number(o.Size ?? 0);
+    }
+    token = r.IsTruncated ? r.NextContinuationToken : undefined;
+  } while (token);
+  return { objects, bytes };
+}
+
+/** Підсумок запуску — для розділу «Сховище» й шкали на дашборді (читає адмінка). */
+async function writeStatus(summary) {
+  await s3
+    .send(
+      new PutObjectCommand({
+        Bucket: BUCKET,
+        Key: "_status/last-run.json",
+        Body: JSON.stringify(summary, null, 2),
+        ContentType: "application/json",
+      })
+    )
+    .catch((e) => log(`⚠ не вдалося записати підсумок: ${e.message}`));
+}
+
 const started = Date.now();
 if (DRY) {
   const { count } = await supabase
@@ -184,6 +215,23 @@ outer: for (;;) {
 }
 const cleaned = await cleanupDeleted();
 const mins = Math.round((Date.now() - started) / 60_000);
+const bucket = await bucketStats().catch(() => null);
+const { count: pendingAfter } = await supabase
+  .from("photos")
+  .select("id", { count: "exact", head: true })
+  .eq("storage_backend", "supabase");
+await writeStatus({
+  startedAt: new Date(started).toISOString(),
+  finishedAt: new Date().toISOString(),
+  moved,
+  bytesMoved,
+  failed,
+  failures: failures.slice(0, 20),
+  cleaned,
+  stoppedByDeadline,
+  pendingAfter: pendingAfter ?? null,
+  bucket,
+});
 log(
   `готово за ${mins} хв: перенесено ${moved} (${(bytesMoved / 1e9).toFixed(2)} ГБ), помилок ${failed}, прибрано з B2 ${cleaned}` +
     (stoppedByDeadline ? " — зупинено о 08:45, решта наступної ночі" : "")

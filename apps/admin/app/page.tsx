@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@otak/supabase/server";
 import { ftpStatus } from "@/lib/ftp-process-manager";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { loadPhotoCategories } from "@otak/supabase/photo-categories";
+import { b2BucketStats, readB2RunStatus } from "@otak/supabase/b2";
+import { StorageGauge } from "./storage-gauge";
 import { Mail, Radio } from "lucide-react";
 
 const PALETTE = ["#460464", "#8C57A8", "#C6A3D6", "#1FAA59", "#E14F4F", "#8A8E98"];
@@ -126,6 +128,15 @@ export default async function DashboardPage() {
     .single();
   const momLinksActive = !globalSettings?.mom_links_globally_disabled;
 
+  // Backblaze B2: обсяг — з підсумку нічної задачі (без нього — наживо), прогрес перенесення — з бази.
+  const storageService = createSupabaseServiceRoleClient();
+  const [lastRun, { count: movedFiles }, { count: totalFiles }] = await Promise.all([
+    readB2RunStatus(storageService).catch(() => null),
+    storageService.from("photos").select("id", { count: "exact", head: true }).eq("storage_backend", "b2"),
+    storageService.from("photos").select("id", { count: "exact", head: true }),
+  ]);
+  const b2Bucket = lastRun?.bucket ?? (await b2BucketStats(storageService).catch(() => null));
+
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
@@ -142,6 +153,13 @@ export default async function DashboardPage() {
           </span>
         </StatusChip>
       </div>
+
+      <StorageGauge
+        bucket={b2Bucket}
+        asOf={lastRun?.finishedAt ?? (b2Bucket ? new Date().toISOString() : null)}
+        movedFiles={movedFiles ?? 0}
+        totalFiles={totalFiles ?? 0}
+      />
 
       <div className="mb-4 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
         <Card menu={false}>
