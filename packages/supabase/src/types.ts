@@ -113,6 +113,18 @@ export type Database = {
         Update: { id?: string; category?: string | null; name?: string; price?: number | null; sort_order?: number; created_at?: string };
         Relationships: [];
       };
+      app_secrets: {
+        Row: { key: string; value: string; updated_at: string };
+        Insert: { key: string; value: string; updated_at?: string };
+        Update: { key?: string; value?: string; updated_at?: string };
+        Relationships: [];
+      };
+      b2_pending_deletes: {
+        Row: { path: string; created_at: string };
+        Insert: { path: string; created_at?: string };
+        Update: { path?: string; created_at?: string };
+        Relationships: [];
+      };
       photo_faces: {
         Row: { id: string; photo_id: string; class_id: string; face_index: number; box: number[]; score: number; embedding: number[] };
         Insert: { id?: string; photo_id: string; class_id: string; face_index: number; box: number[]; score: number; embedding: number[] };
@@ -317,6 +329,8 @@ export type Database = {
           face_count: number | null;
           faces_analyzed_at: string | null;
           faces_sorted_at: string | null;
+          storage_backend: string;
+          moved_to_b2_at: string | null;
         };
         Insert: {
           id?: string;
@@ -330,6 +344,8 @@ export type Database = {
           face_count?: number | null;
           faces_analyzed_at?: string | null;
           faces_sorted_at?: string | null;
+          storage_backend?: string;
+          moved_to_b2_at?: string | null;
           file_kind?: PhotoFileKind;
         };
         Update: {
@@ -344,6 +360,8 @@ export type Database = {
           face_count?: number | null;
           faces_analyzed_at?: string | null;
           faces_sorted_at?: string | null;
+          storage_backend?: string;
+          moved_to_b2_at?: string | null;
           file_kind?: PhotoFileKind;
         };
         Relationships: [

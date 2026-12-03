@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signOriginals } from "@otak/supabase/b2";
 import { classJpegsForSession } from "@/lib/photo-access";
 
 const MAX = 500;
@@ -17,11 +18,8 @@ export async function POST(req: Request) {
   if (!ctx) return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
   if (ctx === "blocked") return NextResponse.json({ error: "Завантаження фото для класу закрите" }, { status: 403 });
 
-  const paths = ctx.photos.map((p) => p.storage_path);
-  const { data: signed } = paths.length
-    ? await ctx.supabase.storage.from("photos").createSignedUrls(paths, 60 * 30)
-    : { data: [] as { path: string | null; signedUrl: string }[] };
-  const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+  // Supabase чи Backblaze B2 — вибирається для кожного файлу окремо.
+  const urlByPath = await signOriginals(ctx.supabase, ctx.photos, { expiresIn: 60 * 30 });
 
   const files = ctx.photos
     .map((p) => ({ id: p.id, filename: p.filename, url: urlByPath.get(p.storage_path) }))

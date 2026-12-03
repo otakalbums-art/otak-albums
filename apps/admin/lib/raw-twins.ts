@@ -1,7 +1,7 @@
 import type { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { frameKey } from "@/lib/file-type";
 
-export type RawTwin = { id: string; filename: string; storage_path: string };
+export type RawTwin = { id: string; filename: string; storage_path: string; storage_backend?: string };
 
 /**
  * Усі RAW класу за ключем кадру ("R6__0740.CR3" -> "r6__0740"): до JPEG,
@@ -16,7 +16,7 @@ export async function rawTwinsForClass(
   for (let from = 0; ; from += 1000) {
     const { data } = await service
       .from("photos")
-      .select("id, filename, storage_path, uploaded_at")
+      .select("id, filename, storage_path, storage_backend, uploaded_at")
       .eq("class_id", classId)
       .eq("file_kind", "raw")
       .order("uploaded_at")

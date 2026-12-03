@@ -22,11 +22,11 @@ export async function classJpegsForSession(ids: string[]) {
   if (!klass.parent_gallery_enabled || !klass.parent_download_enabled) return "blocked" as const;
 
   const hidden = await hiddenCategoryKeys(supabase);
-  const photos: { id: string; filename: string; storage_path: string }[] = [];
+  const photos: { id: string; filename: string; storage_path: string; storage_backend: string }[] = [];
   for (let i = 0; i < ids.length; i += 200) {
     let query = supabase
       .from("photos")
-      .select("id, filename, storage_path")
+      .select("id, filename, storage_path, storage_backend")
       .eq("class_id", student.class_id)
       .eq("file_type", "jpeg")
       .in("id", ids.slice(i, i + 200));

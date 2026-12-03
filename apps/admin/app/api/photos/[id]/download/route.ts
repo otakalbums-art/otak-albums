@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signOriginal } from "@otak/supabase/b2";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { requireAdmin } from "@/lib/require-admin";
 
@@ -16,14 +17,13 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const service = createSupabaseServiceRoleClient();
   const { data: photo } = await service
     .from("photos")
-    .select("filename, storage_path")
+    .select("filename, storage_path, storage_backend")
     .eq("id", params.id)
     .maybeSingle();
   if (!photo) return NextResponse.json({ error: "Фото не знайдено" }, { status: 404 });
 
-  const { data, error } = await service.storage
-    .from("photos")
-    .createSignedUrl(photo.storage_path, 300, inline ? undefined : { download: photo.filename });
-  if (error || !data) return NextResponse.json({ error: "Не вдалося підготувати файл" }, { status: 500 });
-  return NextResponse.redirect(data.signedUrl, 302);
+  // Оригінал — у Supabase (свіжий) або в Backblaze B2 (після нічного перенесення).
+  const url = await signOriginal(service, photo, { expiresIn: 300, download: !inline }).catch(() => null);
+  if (!url) return NextResponse.json({ error: "Не вдалося підготувати файл" }, { status: 500 });
+  return NextResponse.redirect(url, 302);
 }

@@ -1,0 +1,11 @@
+# Щодня о 00:00 за Києвом (сервер у UTC — часовий пояс указано явно).
+# Встановлення: cp otak-b2.* /etc/systemd/system/ && systemctl enable --now otak-b2.timer
+[Unit]
+Description=Nightly move of photo originals to Backblaze B2 at 00:00 Kyiv time
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 Europe/Kyiv
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -3,6 +3,7 @@ import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { requireAdmin } from "@/lib/require-admin";
 import { frameKey } from "@/lib/file-type";
 import { rawTwinsForClass } from "@/lib/raw-twins";
+import { signOriginals } from "@otak/supabase/b2";
 
 type Format = "jpeg" | "raw" | "both";
 
@@ -51,7 +52,7 @@ export async function POST(req: Request, { params }: { params: { classId: string
   const [{ data: picks }, rawByKey] = await Promise.all([
     service
       .from("student_slot_photos")
-      .select("student_id, slot_id, sort_order, photos(id, filename, storage_path)")
+      .select("student_id, slot_id, sort_order, photos(id, filename, storage_path, storage_backend)")
       .in("student_id", studentIds)
       .in("slot_id", slotIds)
       .order("sort_order"),
@@ -62,7 +63,7 @@ export async function POST(req: Request, { params }: { params: { classId: string
   const slotLabel = new Map((slots ?? []).map((s) => [s.id, safe(s.label)]));
   const slotOrder = new Map((slots ?? []).map((s, i) => [s.id, i]));
 
-  const entries: { path: string; storage_path: string }[] = [];
+  const entries: { path: string; storage_path: string; storage_backend?: string }[] = [];
   const missingRaw: string[] = [];
   const sorted = [...(picks ?? [])].sort(
     (a: any, b: any) =>
@@ -76,21 +77,18 @@ export async function POST(req: Request, { params }: { params: { classId: string
     const dir = studentName.get(p.student_id);
     const label = slotLabel.get(p.slot_id);
     if (!dir || !label) continue;
-    if (format !== "raw") entries.push({ path: `${dir}/${label} — ${photo.filename}`, storage_path: photo.storage_path });
+    if (format !== "raw")
+      entries.push({ path: `${dir}/${label} — ${photo.filename}`, storage_path: photo.storage_path, storage_backend: photo.storage_backend });
     if (format !== "jpeg") {
       const raw = rawByKey.get(frameKey(photo.filename));
-      if (raw) entries.push({ path: `${dir}/${label} — ${raw.filename}`, storage_path: raw.storage_path });
+      if (raw)
+        entries.push({ path: `${dir}/${label} — ${raw.filename}`, storage_path: raw.storage_path, storage_backend: raw.storage_backend });
       else missingRaw.push(`${dir}: ${photo.filename}`);
     }
   }
 
-  // Підписуємо пачками (у Supabase ліміт 1000 шляхів на запит).
-  const urlByPath = new Map<string, string>();
-  const unique = [...new Set(entries.map((e) => e.storage_path))];
-  for (let i = 0; i < unique.length; i += 500) {
-    const { data } = await service.storage.from("photos").createSignedUrls(unique.slice(i, i + 500), 60 * 60 * 3);
-    for (const s of data ?? []) if (s.path && s.signedUrl) urlByPath.set(s.path, s.signedUrl);
-  }
+  // Supabase чи Backblaze B2 — для кожного файлу окремо; посилання на 3 год.
+  const urlByPath = await signOriginals(service, entries, { expiresIn: 60 * 60 * 3 });
 
   const files = entries
     .map((e) => ({ path: e.path, url: urlByPath.get(e.storage_path) }))

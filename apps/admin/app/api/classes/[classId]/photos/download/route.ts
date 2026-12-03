@@ -3,6 +3,7 @@ import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { fetchAllRows } from "@otak/supabase/paginate";
 import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { requireAdmin } from "@/lib/require-admin";
+import { signOriginals } from "@otak/supabase/b2";
 
 /** Без символів, заборонених в іменах файлів/папок Windows і macOS. */
 function safe(name: string) {
@@ -33,21 +34,16 @@ export async function GET(req: Request, { params }: { params: { classId: string 
   ]);
   const labels = new Map(categories.map((c) => [c.key, safe(c.label)]));
 
-  const photos = await fetchAllRows<{ filename: string; storage_path: string; category: string }>((from, to) => {
-    let q = service.from("photos").select("filename, storage_path, category").eq("class_id", params.classId);
+  const photos = await fetchAllRows<{ filename: string; storage_path: string; storage_backend: string; category: string }>((from, to) => {
+    let q = service.from("photos").select("filename, storage_path, storage_backend, category").eq("class_id", params.classId);
     if (kind !== "all") q = q.eq("file_kind", kind);
     if (category !== "all") q = q.eq("category", category);
     return q.order("uploaded_at").order("id").range(from, to);
   });
   if (!photos.length) return NextResponse.json({ error: "Немає фото за обраними фільтрами" }, { status: 404 });
 
-  // Підписуємо пачками (ліміт Storage — 1000 шляхів на запит); посилання на 3 год — великі архіви качаються довго.
-  const urlByPath = new Map<string, string>();
-  const paths = [...new Set(photos.map((p) => p.storage_path))];
-  for (let i = 0; i < paths.length; i += 500) {
-    const { data } = await service.storage.from("photos").createSignedUrls(paths.slice(i, i + 500), 60 * 60 * 3);
-    for (const s of data ?? []) if (s.path && s.signedUrl) urlByPath.set(s.path, s.signedUrl);
-  }
+  // Посилання на 3 год — великі архіви качаються довго. Supabase чи B2 — для кожного файлу окремо.
+  const urlByPath = await signOriginals(service, photos, { expiresIn: 60 * 60 * 3 });
 
   // Унікальні імена в архіві: «Категорія/R6__0740.JPG», дублікати — «R6__0740-2.JPG».
   const used = new Set<string>();

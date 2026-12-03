@@ -1,0 +1,13 @@
+# Нічне перенесення оригіналів фото в Backblaze B2 (scripts/move-to-b2.mjs).
+# Запускається таймером otak-b2.timer щодня о 00:00 за Києвом.
+[Unit]
+Description=Otak Albums: move photo originals from Supabase to Backblaze B2
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=otakftp
+WorkingDirectory=/opt/otak-ftp
+ExecStart=/usr/bin/node /opt/otak-ftp/scripts/move-to-b2.mjs
+Nice=10
+TimeoutStartSec=10h
