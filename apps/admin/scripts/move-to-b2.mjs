@@ -18,6 +18,7 @@
  *   node scripts/move-to-b2.mjs            # перенести
  *   node scripts/move-to-b2.mjs --dry-run  # лише порахувати
  *   node scripts/move-to-b2.mjs --limit 5  # перенести не більше N (перевірка)
+ *   node scripts/move-to-b2.mjs --raw --ignore-deadline  # разово: старі RAW із Supabase
  *
  * Оточення (.env.local): NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
  * B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_ENDPOINT, B2_REGION, FTP_CONTROL_SECRET (для push).
@@ -43,6 +44,9 @@ const DRY = args.includes("--dry-run");
 const LIMIT = args.includes("--limit") ? Number(args[args.indexOf("--limit") + 1]) : Infinity;
 // Ручний запуск у неробочий час (без запобіжника 08:45–23:30).
 const IGNORE_DEADLINE = args.includes("--ignore-deadline");
+// Разово: перенести старі RAW, що лишились у Supabase з часів до переходу на хмару
+// (нові RAW одразу йдуть у B2). Звичайний нічний запуск бере лише JPEG.
+const KIND = args.includes("--raw") ? "raw" : "jpeg";
 // Сервер камер має лише 1 ГБ пам'яті (поруч приймач і аналіз облич) — файли
 // не тримаємо в пам'яті цілком, а передаємо потоком; паралельно — 2.
 const CONCURRENCY = 2;
@@ -90,7 +94,7 @@ async function pending(limit) {
     .from("photos")
     .select("id, storage_path, file_kind, filename")
     .eq("storage_backend", "supabase")
-    .eq("file_kind", "jpeg") // RAW у хмару йдуть одразу при завантаженні, а не вночі
+    .eq("file_kind", KIND) // RAW у хмару йдуть одразу при завантаженні; --raw — разово для старих
     .lt("uploaded_at", before)
     .order("uploaded_at")
     .limit(limit);
@@ -224,8 +228,8 @@ if (DRY) {
     .from("photos")
     .select("id", { count: "exact", head: true })
     .eq("storage_backend", "supabase")
-    .eq("file_kind", "jpeg");
-  log(`[dry-run] JPEG чекають перенесення: ${count}`);
+    .eq("file_kind", KIND);
+  log(`[dry-run] ${KIND.toUpperCase()} чекають перенесення: ${count}`);
   process.exit(0);
 }
 
