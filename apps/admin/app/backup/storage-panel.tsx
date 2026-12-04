@@ -5,7 +5,7 @@ import { Card } from "@otak/ui";
 import { AlertTriangle, CheckCircle2, Clock, HardDrive, Loader2, RefreshCw } from "lucide-react";
 
 type Status = {
-  totals: { b2: number; waiting: number; fresh: number; all: number };
+  totals: { b2: number; waiting: number; fresh: number; all: number; rawInSupabase: number };
   classes: { name: string; b2: number; waiting: number; fresh: number }[];
   pendingDeletes: number;
   lastRun: {
@@ -89,6 +89,16 @@ export function StoragePanel() {
           </span>
         </div>
 
+        {totals.rawInSupabase > 0 && (
+          <div className="mb-3 flex items-start gap-2 rounded-[10px] bg-[#FFF4E5] p-3 text-[12.5px] text-[#8A5A00]">
+            <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" />
+            <span>
+              У Supabase ще лежать <b>{totals.rawInSupabase.toLocaleString("uk-UA")} старих RAW</b> (завантажені до
+              переходу на хмару). Нові RAW одразу йдуть у Backblaze.
+            </span>
+          </div>
+        )}
+
         <div className="mb-1 flex justify-between text-[13px]">
           <span>
             У Backblaze: <b>{totals.b2.toLocaleString("uk-UA")}</b> з {totals.all.toLocaleString("uk-UA")} оригіналів
@@ -124,7 +134,7 @@ export function StoragePanel() {
           </table>
         </div>
         <p className="mt-2 text-[11px] text-ink-soft">
-          Рахуються оригінали (JPEG і RAW). Мініатюри для галерей завжди лишаються в Supabase — так галереї швидші.
+          Рахуються оригінали: JPEG (вдень у Supabase, уночі — у хмару) і RAW (одразу в хмару). Мініатюри для галерей завжди лишаються в Supabase — так галереї швидші.
           {data.pendingDeletes > 0 && ` Видалених фото, чиї копії приберуться з Backblaze цієї ночі: ${data.pendingDeletes}.`}
         </p>
       </Card>

@@ -10,7 +10,7 @@
  * JPEG», CRM) — signOriginals(): сам вибирає Supabase чи B2 для кожного файлу.
  * Ключі B2 — у таблиці app_secrets (лише service_role) або в env B2_*.
  */
-import { S3Client, GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export type StorageBackend = "supabase" | "b2";
@@ -182,3 +182,35 @@ export async function b2BucketStats(supabase: any): Promise<{ objects: number; b
 /** Запланований обсяг (2 ТБ) і ціна Backblaze B2 — для шкали на дашборді. */
 export const B2_PLAN_BYTES = 2e12;
 export const B2_PRICE_PER_TB = 6.95;
+
+/**
+ * Посилання на ЗАПИС файлу в B2 з браузера (ручне завантаження RAW — RAW
+ * одразу йдуть у хмару, минаючи Supabase). Браузер робить PUT з тим самим
+ * Content-Type. CORS кошика дозволяє PUT лише з адмінки.
+ */
+export async function presignB2Upload(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  path: string,
+  contentType: string,
+  expiresIn = 3600
+) {
+  const config = await loadB2Config(supabase);
+  if (!config) throw new Error("Backblaze B2 не налаштовано");
+  return getSignedUrl(s3For(config), new PutObjectCommand({ Bucket: config.bucket, Key: path, ContentType: contentType }), {
+    expiresIn,
+  });
+}
+
+/** Розмір файлу в B2 або null, якщо його там немає. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function b2ObjectSize(supabase: any, path: string): Promise<number | null> {
+  const config = await loadB2Config(supabase);
+  if (!config) return null;
+  try {
+    const head = await s3For(config).send(new HeadObjectCommand({ Bucket: config.bucket, Key: path }));
+    return Number(head.ContentLength ?? 0);
+  } catch {
+    return null;
+  }
+}

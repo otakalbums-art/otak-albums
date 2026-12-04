@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/require-admin";
 import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { detectFileType } from "@/lib/file-type";
 import { uploadVariants } from "@/lib/photo-variants-gen";
+import { b2ObjectSize } from "@otak/supabase/b2";
 
 
 /**
@@ -32,6 +33,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Невірний шлях файлу" }, { status: 400 });
   }
 
+  // RAW лежить одразу в хмарі (Backblaze B2) — перевіряємо, що файл справді туди дійшов.
+  const inB2 = fileType !== "jpeg";
+  if (inB2 && !(await b2ObjectSize(service, path))) {
+    return NextResponse.json({ error: "Файл не знайдено в хмарі — спробуйте завантажити ще раз" }, { status: 400 });
+  }
+
   if (fileType === "jpeg") {
     const { data: blob, error } = await service.storage.from("photos").download(path);
     if (error || !blob) return NextResponse.json({ error: "Файл не знайдено у сховищі" }, { status: 400 });
@@ -54,6 +61,9 @@ export async function POST(req: Request) {
       .update({ storage_path: path, file_type: fileType as never, uploaded_at: new Date().toISOString() })
       .eq("id", previous.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    // Тригер бази при зміні файлу ставить 'supabase' (і ставить стару хмарну копію в чергу на видалення) —
+    // для RAW, що вже лежить у хмарі, окремим кроком позначаємо 'b2'.
+    if (inB2) await service.from("photos").update({ storage_backend: "b2" }).eq("id", previous.id);
     const old = [
       previous.storage_path,
       variantPath(previous.storage_path, "thumb"),
@@ -69,6 +79,7 @@ export async function POST(req: Request) {
       file_type: fileType as never,
       category,
       student_id: studentId ?? null,
+      storage_backend: inB2 ? "b2" : "supabase",
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   }

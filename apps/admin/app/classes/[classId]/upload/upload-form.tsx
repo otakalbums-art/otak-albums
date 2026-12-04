@@ -12,6 +12,7 @@ type Prepared = {
   name: string;
   path?: string;
   token?: string;
+  b2Url?: string; // RAW: підписане посилання на запис одразу в хмару (Backblaze B2)
   fileType?: string;
   category?: string;
   studentId?: string | null;
@@ -87,15 +88,26 @@ export function UploadForm({
         res.existed++;
         return;
       }
-      if (prep.error || !prep.path || !prep.token) {
+      if (prep.error || !prep.path || (!prep.token && !prep.b2Url)) {
         res.failed.push({ filename: file.name, reason: prep.error ?? "не вдалося підготувати" });
         return;
       }
       const contentType = prep.fileType === "jpeg" ? "image/jpeg" : "application/octet-stream";
-      const { error } = await supabase.storage.from("photos").uploadToSignedUrl(prep.path, prep.token, file, { contentType });
-      if (error) {
-        res.failed.push({ filename: file.name, reason: error.message });
-        return;
+      if (prep.b2Url) {
+        // RAW — напряму з браузера в хмару (Backblaze B2), минаючи Supabase.
+        const put = await fetch(prep.b2Url, { method: "PUT", body: file, headers: { "Content-Type": contentType } }).catch(
+          (e: Error) => ({ ok: false, status: 0, statusText: e.message }) as const
+        );
+        if (!put.ok) {
+          res.failed.push({ filename: file.name, reason: `хмара: ${put.status || ""} ${put.statusText}`.trim() });
+          return;
+        }
+      } else {
+        const { error } = await supabase.storage.from("photos").uploadToSignedUrl(prep.path, prep.token!, file, { contentType });
+        if (error) {
+          res.failed.push({ filename: file.name, reason: error.message });
+          return;
+        }
       }
       const reg = await fetch("/api/photos/register", {
         method: "POST",

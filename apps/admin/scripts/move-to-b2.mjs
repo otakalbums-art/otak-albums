@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Нічне перенесення ОРИГІНАЛІВ фото з Supabase Storage у Backblaze B2
+ * Нічне перенесення JPEG-оригіналів з Supabase Storage у Backblaze B2
+ * (RAW у хмару вантажаться одразу — ftp-ingest / ручне завантаження)
  * (systemd-таймер otak-b2 — щодня о 00:00 за Києвом, до кінця; запобіжник —
  * зупинка о 08:45, щоб не перетнутись із ранковою зйомкою).
  *
@@ -89,6 +90,7 @@ async function pending(limit) {
     .from("photos")
     .select("id, storage_path, file_kind, filename")
     .eq("storage_backend", "supabase")
+    .eq("file_kind", "jpeg") // RAW у хмару йдуть одразу при завантаженні, а не вночі
     .lt("uploaded_at", before)
     .order("uploaded_at")
     .limit(limit);
@@ -221,8 +223,9 @@ if (DRY) {
   const { count } = await supabase
     .from("photos")
     .select("id", { count: "exact", head: true })
-    .eq("storage_backend", "supabase");
-  log(`[dry-run] чекають перенесення: ${count}`);
+    .eq("storage_backend", "supabase")
+    .eq("file_kind", "jpeg");
+  log(`[dry-run] JPEG чекають перенесення: ${count}`);
   process.exit(0);
 }
 
@@ -265,7 +268,8 @@ const bucket = await bucketStats().catch(() => null);
 const { count: pendingAfter } = await supabase
   .from("photos")
   .select("id", { count: "exact", head: true })
-  .eq("storage_backend", "supabase");
+  .eq("storage_backend", "supabase")
+  .eq("file_kind", "jpeg");
 await writeStatus({
   startedAt: new Date(started).toISOString(),
   finishedAt: new Date().toISOString(),

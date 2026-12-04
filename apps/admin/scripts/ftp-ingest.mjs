@@ -45,6 +45,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import FtpSrv, { FileSystem } from "ftp-srv";
+import { S3Client, PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { uploadVariants, variantPaths } from "./photo-variants.mjs";
 import { createHmac, randomUUID, timingSafeEqual } from "crypto";
 import { networkInterfaces } from "os";
@@ -209,6 +210,18 @@ const PASV_MIN = Number(process.env.FTP_PASV_MIN || 2122);
 const PASV_MAX = Number(process.env.FTP_PASV_MAX || 2130);
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+// RAW з камери — одразу в хмару (Backblaze B2), минаючи Supabase: у Supabase
+// лишаються тільки JPEG на день зйомки (їх уночі переносить move-to-b2.mjs).
+const B2_BUCKET = process.env.B2_BUCKET;
+const b2 = B2_BUCKET
+  ? new S3Client({
+      endpoint: process.env.B2_ENDPOINT,
+      region: process.env.B2_REGION,
+      credentials: { accessKeyId: process.env.B2_KEY_ID, secretAccessKey: process.env.B2_APP_KEY },
+      forcePathStyle: true,
+    })
+  : null;
 
 // Категорії (= папки для камер) керуються з адмінки — таблиця photo_categories
 // (supabase/migrations/0018_photo_categories.sql). Кеш на хвилину; якщо таблиця
@@ -505,10 +518,17 @@ async function ingest(filePath) {
     const storagePath = `${classId}/${category}/${folder}/${randomUUID()}-${filename}`;
     const contentType = fileType === "jpeg" ? "image/jpeg" : "application/octet-stream";
 
-    const { error: uploadError } = await supabase.storage
-      .from("photos")
-      .upload(storagePath, bytes, { contentType, upsert: false });
-    if (uploadError) throw uploadError;
+    const toB2 = fileType !== "jpeg" && !!b2;
+    if (toB2) {
+      await b2.send(new PutObjectCommand({ Bucket: B2_BUCKET, Key: storagePath, Body: bytes, ContentType: contentType }));
+      const head = await b2.send(new HeadObjectCommand({ Bucket: B2_BUCKET, Key: storagePath }));
+      if (Number(head.ContentLength) !== bytes.length) throw new Error(`розмір у хмарі ${head.ContentLength} ≠ ${bytes.length}`);
+    } else {
+      const { error: uploadError } = await supabase.storage
+        .from("photos")
+        .upload(storagePath, bytes, { contentType, upsert: false });
+      if (uploadError) throw uploadError;
+    }
 
     // Мініатюра й preview — до появи запису в БД, щоб галерея одразу тягнула легку версію.
     if (fileType === "jpeg") await uploadVariants(supabase, storagePath, bytes, log);
@@ -531,6 +551,8 @@ async function ingest(filePath) {
         .update({ storage_path: storagePath, file_type: fileType, uploaded_at: new Date().toISOString() })
         .eq("id", previous.id);
       if (updateError) throw updateError;
+      // Тригер бази при зміні файлу ставить 'supabase' — RAW, що вже в хмарі, позначаємо окремо.
+      if (toB2) await supabase.from("photos").update({ storage_backend: "b2" }).eq("id", previous.id);
       await supabase.storage
         .from("photos")
         .remove([previous.storage_path, ...variantPaths(previous.storage_path)])
@@ -542,6 +564,7 @@ async function ingest(filePath) {
         filename,
         file_type: fileType,
         category,
+        storage_backend: toB2 ? "b2" : "supabase",
       });
       if (insertError) throw insertError;
     }

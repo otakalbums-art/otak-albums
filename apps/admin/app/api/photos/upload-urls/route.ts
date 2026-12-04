@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { requireAdmin } from "@/lib/require-admin";
+import { presignB2Upload } from "@otak/supabase/b2";
 import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { detectFileType, folderFor, frameKey } from "@/lib/file-type";
 
@@ -69,6 +70,16 @@ export async function POST(req: Request) {
       const fileCategory = match?.category ?? category;
       const fileStudent = match ? match.student_id : category === "personal" ? studentId : null;
       const path = `${classId}/${fileCategory}/${folderFor(fileType)}/${randomUUID()}-${name}`;
+
+      // RAW — одразу в хмару (Backblaze B2), минаючи Supabase: браузер робить PUT за цим посиланням.
+      if (fileType !== "jpeg") {
+        try {
+          const b2Url = await presignB2Upload(service, path, "application/octet-stream");
+          return { name, path, b2Url, fileType, category: fileCategory, studentId: fileStudent, paired: !!match };
+        } catch (e) {
+          return { name, error: `хмара недоступна: ${(e as Error).message}` };
+        }
+      }
 
       const { data, error } = await service.storage.from("photos").createSignedUploadUrl(path);
       if (error || !data) return { name, error: error?.message ?? "не вдалося підготувати завантаження" };

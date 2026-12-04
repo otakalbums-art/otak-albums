@@ -32,8 +32,14 @@ export async function GET(req: Request) {
   const freshSince = Date.now() - 30 * 60_000;
   const names = new Map((classes ?? []).map((c) => [c.id, c.name as string]));
   const byClass = new Map<string, { name: string; b2: number; waiting: number; fresh: number }>();
-  const totals = { b2: 0, waiting: 0, fresh: 0, all: rows.length };
+  // RAW у хмару йдуть одразу при завантаженні; RAW, що ще лежать у Supabase, — старі (до переходу).
+  const totals = { b2: 0, waiting: 0, fresh: 0, all: rows.length, rawInSupabase: 0 };
   for (const r of rows) {
+    if (r.file_kind !== "jpeg" && r.storage_backend !== "b2") {
+      totals.rawInSupabase++;
+      totals.all--;
+      continue;
+    }
     const c = byClass.get(r.class_id) ?? { name: names.get(r.class_id) ?? "—", b2: 0, waiting: 0, fresh: 0 };
     if (r.storage_backend === "b2") {
       c.b2++;
