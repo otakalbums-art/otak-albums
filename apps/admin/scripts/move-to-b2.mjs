@@ -24,6 +24,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { S3Client, PutObjectCommand, HeadObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { fileURLToPath } from "url";
+import { Readable } from "stream";
 import path from "path";
 import fs from "fs";
 
@@ -39,7 +40,12 @@ if (fs.existsSync(envFile)) {
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
 const LIMIT = args.includes("--limit") ? Number(args[args.indexOf("--limit") + 1]) : Infinity;
-const CONCURRENCY = 3;
+// Ручний запуск у неробочий час (без запобіжника 08:45–23:30).
+const IGNORE_DEADLINE = args.includes("--ignore-deadline");
+// Сервер камер має лише 1 ГБ пам'яті (поруч приймач і аналіз облич) — файли
+// не тримаємо в пам'яті цілком, а передаємо потоком; паралельно — 2.
+const CONCURRENCY = 2;
+const ATTEMPTS = 3;
 const MIN_AGE_MS = 30 * 60_000;
 
 const log = (m) => console.log(`[b2] ${m}`);
@@ -60,6 +66,7 @@ if (!BUCKET || !process.env.B2_KEY_ID) {
 
 /** Запобіжник: о 08:45 за Києвом зупиняємось (зйомки — з 09:00). */
 function pastDeadline() {
+  if (IGNORE_DEADLINE) return false;
   const kyiv = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Kyiv" }));
   const h = kyiv.getHours() + kyiv.getMinutes() / 60;
   return h >= 8.75 && h < 23.5;
@@ -94,16 +101,46 @@ let bytesMoved = 0;
 let failed = 0;
 const failures = [];
 
-async function moveOne(p) {
-  const { data: blob, error } = await supabase.storage.from("photos").download(p.storage_path);
-  if (error || !blob) throw new Error(`не скачався з Supabase: ${error?.message ?? "порожньо"}`);
-  const body = Buffer.from(await blob.arrayBuffer());
-  const contentType = p.file_kind === "jpeg" ? "image/jpeg" : "application/octet-stream";
-  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: p.storage_path, Body: body, ContentType: contentType }));
-  const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: p.storage_path }));
-  if (Number(head.ContentLength) !== body.length) {
-    throw new Error(`розмір у B2 ${head.ContentLength} ≠ ${body.length}`);
+/** Кілька спроб із паузою — мережеві збої й тимчасові помилки Backblaze/Supabase. */
+async function withRetry(label, fn) {
+  let last;
+  for (let i = 1; i <= ATTEMPTS; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      last = e;
+      if (i < ATTEMPTS) await new Promise((r) => setTimeout(r, 3000 * i));
+    }
   }
+  throw new Error(`${label}: ${last?.message ?? last}`);
+}
+
+/** Supabase -> B2 потоком (без буфера на весь файл). Повертає розмір у байтах. */
+async function copyToB2(p) {
+  const { data: signed, error } = await supabase.storage.from("photos").createSignedUrl(p.storage_path, 900);
+  if (error || !signed?.signedUrl) throw new Error(`немає посилання в Supabase: ${error?.message ?? "порожньо"}`);
+  const res = await fetch(signed.signedUrl);
+  if (!res.ok || !res.body) throw new Error(`не скачався з Supabase: HTTP ${res.status}`);
+  const size = Number(res.headers.get("content-length"));
+  if (!size) throw new Error("Supabase не повідомив розмір файлу");
+  const contentType = p.file_kind === "jpeg" ? "image/jpeg" : "application/octet-stream";
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: BUCKET,
+      Key: p.storage_path,
+      Body: Readable.fromWeb(res.body),
+      ContentLength: size,
+      ContentType: contentType,
+    })
+  );
+  const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: p.storage_path }));
+  if (Number(head.ContentLength) !== size) throw new Error(`розмір у B2 ${head.ContentLength} ≠ ${size}`);
+  return size;
+}
+
+async function moveOne(p) {
+  const size = await withRetry("копіювання", () => copyToB2(p));
+  const body = { length: size };
   // Лише якщо файл фото не замінили, поки ми копіювали.
   const { data: updated, error: updErr } = await supabase
     .from("photos")
@@ -118,8 +155,15 @@ async function moveOne(p) {
     await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: p.storage_path })).catch(() => {});
     return;
   }
-  const { error: rmErr } = await supabase.storage.from("photos").remove([p.storage_path]);
-  if (rmErr) log(`⚠ ${p.filename}: у B2 є, але з Supabase не видалився (${rmErr.message}) — видалимо наступного разу вручну`);
+  try {
+    await withRetry("видалення з Supabase", async () => {
+      const { error: rmErr } = await supabase.storage.from("photos").remove([p.storage_path]);
+      if (rmErr) throw rmErr;
+    });
+  } catch (e) {
+    // Не страшно: фото вже читається з B2; лишня копія в Supabase лише займає місце.
+    log(`⚠ ${p.filename}: у B2 є, але з Supabase не видалився (${e.message})`);
+  }
   moved++;
   bytesMoved += body.length;
 }
@@ -184,19 +228,23 @@ if (DRY) {
 
 log("старт");
 let stoppedByDeadline = false;
+// Файли, що не вдалися навіть після повторних спроб, цього запуску більше не
+// беремо — щоб один «битий» файл не блокував решту (вони в списку помилок).
+const failedIds = new Set();
 outer: for (;;) {
-  const batch = await pending(Math.min(60, LIMIT - moved - failed));
+  const want = Math.min(60, LIMIT - moved - failed);
+  if (want <= 0) break;
+  const batch = (await pending(want + failedIds.size)).filter((p) => !failedIds.has(p.id)).slice(0, want);
   if (!batch.length) break;
   const queue = [...batch];
-  let progressInBatch = 0;
   await Promise.all(
     Array.from({ length: CONCURRENCY }, async () => {
       while (queue.length) {
         const p = queue.shift();
         try {
           await moveOne(p);
-          progressInBatch++;
         } catch (e) {
+          failedIds.add(p.id);
           failed++;
           failures.push(`${p.filename}: ${e.message}`);
           log(`✗ ${p.filename}: ${e.message}`);
@@ -210,8 +258,6 @@ outer: for (;;) {
     stoppedByDeadline = true;
     break outer;
   }
-  // Усі з пачки впали — не крутимось на тих самих файлах.
-  if (!progressInBatch) break;
 }
 const cleaned = await cleanupDeleted();
 const mins = Math.round((Date.now() - started) / 60_000);

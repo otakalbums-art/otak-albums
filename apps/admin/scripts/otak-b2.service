@@ -11,3 +11,9 @@ WorkingDirectory=/opt/otak-ftp
 ExecStart=/usr/bin/node /opt/otak-ftp/scripts/move-to-b2.mjs
 Nice=10
 TimeoutStartSec=10h
+# Сервер має лише 1 ГБ пам'яті: задача не може забрати більше 400 МБ (інакше
+# зупиняється лише вона, а не приймач камер), і сама перезапускається —
+# продовжує з того місця (стан у базі).
+MemoryMax=400M
+Restart=on-failure
+RestartSec=120
