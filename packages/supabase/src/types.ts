@@ -131,6 +131,18 @@ export type Database = {
         Update: { id?: string; student_id?: string; photo_id?: string; comment?: string; created_at?: string; updated_at?: string };
         Relationships: [];
       };
+      album_variants: {
+        Row: { id: string; album_type_id: string; name: string; description: string | null; price: number; promote: boolean; image_path: string | null; sort_order: number; created_at: string };
+        Insert: { id?: string; album_type_id: string; name: string; description?: string | null; price?: number; promote?: boolean; image_path?: string | null; sort_order?: number; created_at?: string };
+        Update: { id?: string; album_type_id?: string; name?: string; description?: string | null; price?: number; promote?: boolean; image_path?: string | null; sort_order?: number; created_at?: string };
+        Relationships: [];
+      };
+      album_variant_slots: {
+        Row: { variant_id: string; slot_id: string; photo_count: number };
+        Insert: { variant_id: string; slot_id: string; photo_count: number };
+        Update: { variant_id?: string; slot_id?: string; photo_count?: number };
+        Relationships: [];
+      };
       photo_faces: {
         Row: { id: string; photo_id: string; class_id: string; face_index: number; box: number[]; score: number; embedding: number[] };
         Insert: { id?: string; photo_id: string; class_id: string; face_index: number; box: number[]; score: number; embedding: number[] };
@@ -265,6 +277,7 @@ export type Database = {
           staff_role: string | null;
           selection_confirmed_at: string | null;
           face_search_consent_at: string | null;
+          album_variant_id: string | null;
           first_login_at: string | null;
           access_token: string;
           shoot_time: string | null;
@@ -288,6 +301,7 @@ export type Database = {
           staff_role?: string | null;
           selection_confirmed_at?: string | null;
           face_search_consent_at?: string | null;
+          album_variant_id?: string | null;
           first_login_at?: string | null;
           access_token?: string;
           shoot_time?: string | null;
@@ -311,6 +325,7 @@ export type Database = {
           staff_role?: string | null;
           selection_confirmed_at?: string | null;
           face_search_consent_at?: string | null;
+          album_variant_id?: string | null;
           first_login_at?: string | null;
           access_token?: string;
           shoot_time?: string | null;
@@ -318,7 +333,8 @@ export type Database = {
           extra_payment_amount?: number | null;
         };
         Relationships: [
-          { foreignKeyName: "students_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }
+          { foreignKeyName: "students_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] },
+          { foreignKeyName: "students_album_variant_id_fkey"; columns: ["album_variant_id"]; isOneToOne: false; referencedRelation: "album_variants"; referencedColumns: ["id"] }
         ];
       };
       photos: {
@@ -469,6 +485,7 @@ export type Database = {
           max_photos: number;
           filled_by: SlotFilledBy;
           sort_order: number;
+          position_labels: string[];
           created_at: string;
         };
         Insert: {
@@ -480,6 +497,7 @@ export type Database = {
           max_photos?: number;
           filled_by?: SlotFilledBy;
           sort_order?: number;
+          position_labels?: string[];
           created_at?: string;
         };
         Update: {
@@ -491,6 +509,7 @@ export type Database = {
           max_photos?: number;
           filled_by?: SlotFilledBy;
           sort_order?: number;
+          position_labels?: string[];
           created_at?: string;
         };
         Relationships: [

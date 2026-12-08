@@ -5,6 +5,7 @@ import { signPhotoUrls } from "@otak/supabase/photo-variants";
 import { parseQuestions, parseTimeGroups } from "@otak/supabase/cabinet";
 import { frameKey } from "@/lib/file-type";
 import { rawTwinsForClass } from "@/lib/raw-twins";
+import { loadVariants } from "@otak/supabase/album-variants";
 
 /**
  * GET /api/classes/[classId]/crm — CRM-таблиця класу: слоти типу альбому
@@ -34,7 +35,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
   const { data: slots } = klass.album_type_id
     ? await service
         .from("album_type_slots")
-        .select("id, key, label, kind, max_photos, filled_by, sort_order")
+        .select("id, key, label, kind, max_photos, filled_by, sort_order, position_labels")
         .eq("album_type_id", klass.album_type_id)
         .order("sort_order")
     : { data: [] as any[] };
@@ -42,7 +43,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
   const { data: students } = await service
     .from("students")
     .select(
-      "id, first_name, last_name, is_staff, staff_role, order_status, order_amount, paid_amount, selection_confirmed_at, face_search_consent_at, access_token, shoot_time, deposit_amount, extra_payment_amount"
+      "id, first_name, last_name, is_staff, staff_role, order_status, order_amount, paid_amount, selection_confirmed_at, face_search_consent_at, album_variant_id, access_token, shoot_time, deposit_amount, extra_payment_amount"
     )
     .eq("class_id", params.classId)
     .order("is_staff")
@@ -159,6 +160,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
     paid_amount: s.paid_amount,
     selection_confirmed_at: s.selection_confirmed_at,
     face_search_consent_at: s.face_search_consent_at,
+    album_variant_id: s.album_variant_id,
     access_token: s.access_token,
     shoot_time: s.shoot_time ? String(s.shoot_time).slice(0, 5) : null,
     deposit_amount: s.deposit_amount,
@@ -169,5 +171,6 @@ export async function GET(_req: Request, { params }: { params: { classId: string
     values: valuesByStudent.get(s.id) ?? {},
   }));
 
-  return NextResponse.json({ slots: slots ?? [], students: mappedStudents, questions, timeGroups: parseTimeGroups(klass.time_groups), optionCatalog: optionCatalog ?? [], hasAlbumType: !!klass.album_type_id });
+  const { variants, rows: variantSlots } = await loadVariants(service, klass.album_type_id);
+  return NextResponse.json({ variants, variantSlots, slots: slots ?? [], students: mappedStudents, questions, timeGroups: parseTimeGroups(klass.time_groups), optionCatalog: optionCatalog ?? [], hasAlbumType: !!klass.album_type_id });
 }

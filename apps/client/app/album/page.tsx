@@ -7,7 +7,8 @@ import { redirectToLogin } from "@/lib/session-redirect";
 import { Check, CheckCircle2, EyeOff, Heart, Lock } from "lucide-react";
 
 type Photo = { id: string; filename: string; url: string | null };
-type Slot = { id: string; label: string; max_photos: number; sort_order: number };
+type Slot = { id: string; label: string; max_photos: number; sort_order: number; position_labels?: string[] };
+type Variant = { id: string; name: string; description: string | null; price: number };
 type TextSlot = { id: string; key: string; label: string };
 
 /**
@@ -34,6 +35,12 @@ export default function AlbumPage() {
   // Перемикачі адміна: перегляд фото (приховує й вибрані) і редагування (замикає вибір).
   const [access, setAccess] = useState({ gallery: true, editing: true });
   const [pickerSlot, setPickerSlot] = useState<Slot | null>(null);
+  // Варіанти альбому (0022): базовий або з доплатою (+4 портрети, додатковий розворот…).
+  const [variants, setVariants] = useState<Variant[]>([]);
+  const [variantId, setVariantId] = useState<string | null>(null);
+  const [basePrice, setBasePrice] = useState<number | null>(null);
+  const [variantSaving, setVariantSaving] = useState(false);
+  const [variantError, setVariantError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
@@ -58,6 +65,9 @@ export default function AlbumPage() {
         setFavorites(data.favorites ?? []);
         setConfirmedAt(data.confirmedAt ?? null);
         setAccess({ gallery: data.galleryEnabled !== false, editing: data.editingEnabled !== false });
+        setVariants(data.variants ?? []);
+        setVariantId(data.variantId ?? null);
+        setBasePrice(data.basePrice ?? null);
       })
       .catch(() => {});
   }
@@ -126,6 +136,26 @@ export default function AlbumPage() {
     await refetch();
   }
 
+  async function chooseVariant(next: string | null) {
+    if (next === variantId || !access.editing) return;
+    setVariantSaving(true);
+    setVariantError(null);
+    const res = await fetch("/api/album-variant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variantId: next }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setVariantSaving(false);
+    if (!res.ok) {
+      setVariantError(data.error ?? "Не вдалося змінити варіант");
+      return;
+    }
+    setConfirmMessage(null);
+    window.dispatchEvent(new Event("otak:variant-changed"));
+    await refetch();
+  }
+
   async function handleConfirm() {
     setConfirming(true);
     setConfirmMessage(null);
@@ -148,7 +178,7 @@ export default function AlbumPage() {
     );
   }
 
-  const filledCount = slots.filter((s) => (assignments[s.id]?.length ?? 0) > 0).length;
+  const filledCount = slots.filter((s) => (assignments[s.id]?.length ?? 0) >= s.max_photos).length;
   const allFilled = filledCount === slots.length;
   const canPick = access.gallery && access.editing;
 
@@ -168,6 +198,37 @@ export default function AlbumPage() {
           </span>
         )}
       </div>
+
+      {variants.length > 0 && (
+        <div className="mb-4 rounded-xl border border-line bg-card p-3.5">
+          <div className="mb-2 text-[12.5px] font-bold">Варіант альбому</div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[{ id: null as string | null, name: "Базовий", description: null as string | null, price: 0 }, ...variants].map((v) => {
+              const active = (variantId ?? null) === v.id;
+              return (
+                <button
+                  key={v.id ?? "base"}
+                  onClick={() => chooseVariant(v.id)}
+                  disabled={!access.editing || variantSaving}
+                  className={`rounded-[10px] border-[1.5px] p-3 text-left transition-colors ${
+                    active ? "border-purple bg-purple-pale" : "border-line hover:border-purple-soft"
+                  } ${!access.editing ? "cursor-default" : ""}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold">{v.name}</span>
+                    {active && <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-purple" />}
+                  </div>
+                  <div className="mt-0.5 text-[12px] font-semibold text-purple-deep">
+                    {v.id ? `+${v.price} ₴` : basePrice ? `${basePrice} ₴` : "входить у вартість"}
+                  </div>
+                  {v.description && <div className="mt-1 whitespace-pre-line text-[11.5px] text-ink-soft">{v.description}</div>}
+                </button>
+              );
+            })}
+          </div>
+          {variantError && <p className="mt-2 text-[12px] text-warn">{variantError}</p>}
+        </div>
+      )}
 
       {!access.gallery ? (
         <p className="mb-4 flex items-start gap-2 rounded-[10px] bg-line/60 p-3.5 text-xs text-ink-soft">
@@ -206,7 +267,14 @@ export default function AlbumPage() {
                 canPick ? "hover:border-purple-soft" : "cursor-default"
               }`}
             >
-              <span className="text-[12.5px] font-bold">{slot.label}</span>
+              <span className="text-[12.5px] font-bold">
+                {slot.label}
+                {slot.max_photos > 1 && (
+                  <span className={`ml-1.5 font-semibold ${photos.length >= slot.max_photos ? "text-ok" : "text-ink-soft"}`}>
+                    {photos.length}/{slot.max_photos}
+                  </span>
+                )}
+              </span>
               {photos.length === 0 ? (
                 <span className="flex aspect-[4/5] w-full items-center justify-center rounded-[9px] border border-dashed border-line text-[11px] text-ink-soft">
                   {canPick ? "+ Обрати" : "—"}
@@ -238,6 +306,7 @@ export default function AlbumPage() {
         <PhotoPicker
           slotLabel={pickerSlot.label}
           maxPhotos={pickerSlot.max_photos}
+          positionLabels={pickerSlot.position_labels}
           favorites={favorites}
           allPhotos={allPhotos}
           initialPhotoIds={(assignments[pickerSlot.id] ?? []).map((p) => p.id)}

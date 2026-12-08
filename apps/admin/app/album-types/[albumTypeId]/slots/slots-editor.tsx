@@ -12,6 +12,7 @@ type Slot = {
   max_photos: number;
   filled_by: "admin" | "student";
   sort_order: number;
+  position_labels?: string[];
 };
 
 const KIND_LABEL: Record<Slot["kind"], string> = { photo: "Фото", text: "Текст" };
@@ -24,6 +25,70 @@ function KindLabel({ kind }: { kind: Slot["kind"] }) {
     <span className="inline-flex items-center gap-1">
       <Icon className="h-3.5 w-3.5 text-ink-soft" /> {KIND_LABEL[kind]}
     </span>
+  );
+}
+
+/**
+ * Фото-місце: кількість фото в базовому альбомі (0 — лише у варіантах) і
+ * підписи позицій («Сторінка 1 (з текстом)», «Сторінка 2»…), які бачать
+ * батьки під час вибору й адмін у CRM. Зберігається при виході з поля.
+ */
+function PhotoSlotDetails({ albumTypeId, slot }: { albumTypeId: string; slot: Slot }) {
+  const router = useRouter();
+  const [count, setCount] = useState(String(slot.max_photos));
+  const [labels, setLabels] = useState((slot.position_labels ?? []).join("\n"));
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  async function save(body: Record<string, unknown>) {
+    setState("saving");
+    const res = await fetch(`/api/album-types/${albumTypeId}/slots/${slot.id}`, { method: "PATCH", body: JSON.stringify(body) });
+    setState(res.ok ? "saved" : "error");
+    if (res.ok) {
+      setTimeout(() => setState("idle"), 1500);
+      router.refresh();
+    }
+  }
+
+  const labelList = labels.split("\n").map((l) => l.trim());
+  return (
+    <div className="flex flex-col gap-1.5 py-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span>У базовому альбомі:</span>
+        <input
+          type="number"
+          min={0}
+          max={50}
+          value={count}
+          onChange={(e) => setCount(e.target.value)}
+          onBlur={() => Number(count) !== slot.max_photos && save({ maxPhotos: Number(count) || 0 })}
+          className="w-16 rounded-[8px] border border-line px-2 py-1 text-xs text-ink outline-none focus:border-purple"
+        />
+        <span>фото{Number(count) === 0 ? " (місце лише у варіантах)" : ""}</span>
+        <button onClick={() => setOpen((v) => !v)} className="text-[11.5px] font-semibold text-purple hover:underline">
+          Підписи позицій{slot.position_labels?.filter(Boolean).length ? ` (${slot.position_labels.filter(Boolean).length})` : ""}
+        </button>
+        {state === "saving" && <span className="text-[11px]">Зберігаємо…</span>}
+        {state === "saved" && <span className="text-[11px] text-ok">Збережено</span>}
+        {state === "error" && <span className="text-[11px] text-warn">Не вдалося зберегти</span>}
+      </div>
+      {open && (
+        <div className="rounded-[9px] border border-line bg-page p-2">
+          <textarea
+            value={labels}
+            onChange={(e) => setLabels(e.target.value)}
+            onBlur={() => save({ positionLabels: labelList })}
+            rows={4}
+            placeholder={"Сторінка 1 (з текстовим блоком)\nСторінка 2"}
+            className="w-full rounded-[8px] border border-line bg-card px-2 py-1.5 text-xs text-ink outline-none focus:border-purple"
+          />
+          <p className="mt-1 text-[10.5px]">
+            Кожен рядок — підпис позиції по порядку: 1-й рядок для першого фото, 2-й для другого… Порожні рядки — без
+            підпису.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -98,7 +163,11 @@ export function SlotsEditor({ albumTypeId, initialSlots }: { albumTypeId: string
                   <KindLabel kind={s.kind} />
                 </td>
                 <td className="text-ink-soft">
-                  {s.kind === "photo" ? `до ${s.max_photos} фото` : `заповнює: ${FILLED_BY_LABEL[s.filled_by]}`}
+                  {s.kind === "photo" ? (
+                    <PhotoSlotDetails albumTypeId={albumTypeId} slot={s} />
+                  ) : (
+                    `заповнює: ${FILLED_BY_LABEL[s.filled_by]}`
+                  )}
                 </td>
                 <td>
                   <button
@@ -147,12 +216,12 @@ export function SlotsEditor({ albumTypeId, initialSlots }: { albumTypeId: string
             </div>
             {kind === "photo" ? (
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-ink-soft">Макс. фото в слоті</label>
+                <label className="mb-1 block text-[11px] font-semibold text-ink-soft">Фото в базовому альбомі</label>
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   value={maxPhotos}
-                  onChange={(e) => setMaxPhotos(Math.max(1, Number(e.target.value) || 1))}
+                  onChange={(e) => setMaxPhotos(Math.max(0, Number(e.target.value) || 0))}
                   className="w-full rounded-[9px] border border-line px-2.5 py-1.5 text-xs outline-none focus:border-purple"
                 />
               </div>

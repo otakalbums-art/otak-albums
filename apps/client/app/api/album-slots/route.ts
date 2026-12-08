@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadVariants, slotCount } from "@otak/supabase/album-variants";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { signPhotoUrls } from "@otak/supabase/photo-variants";
@@ -19,7 +20,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, selection_confirmed_at, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled)")
+    .select("id, class_id, selection_confirmed_at, album_variant_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, album_types(price))")
     .eq("session_token", sessionToken)
     .single();
 
@@ -34,12 +35,23 @@ export async function GET() {
     return NextResponse.json({ slots: [], assignments: {}, favorites: [], confirmedAt: null, galleryEnabled, editingEnabled });
   }
 
-  const { data: slots } = await supabase
+  const { data: rawSlots } = await supabase
     .from("album_type_slots")
-    .select("id, label, max_photos, sort_order")
+    .select("id, kind, label, max_photos, sort_order, position_labels")
     .eq("album_type_id", albumTypeId)
     .eq("kind", "photo")
     .order("sort_order");
+  // Варіант альбому дитини (0022): скільки фото в кожному місці; місця з 0 — не показуємо.
+  const { variants, rows: variantRows } = await loadVariants(supabase, albumTypeId);
+  const variantId = (student as any).album_variant_id as string | null;
+  const slots = (rawSlots ?? [])
+    .map((s: any) => ({ ...s, max_photos: slotCount(s, variantId, variantRows) }))
+    .filter((s: any) => s.max_photos > 0);
+  const variantInfo = {
+    variants: variants.map((v) => ({ id: v.id, name: v.name, description: v.description, price: v.price })),
+    variantId,
+    basePrice: klass?.album_types?.price ?? null,
+  };
 
   const slotIds = (slots ?? []).map((s: any) => s.id);
 
@@ -51,6 +63,7 @@ export async function GET() {
       confirmedAt: student.selection_confirmed_at,
       galleryEnabled,
       editingEnabled,
+      ...variantInfo,
     });
   }
 
@@ -106,5 +119,6 @@ export async function GET() {
     confirmedAt: student.selection_confirmed_at,
     galleryEnabled,
     editingEnabled,
+    ...variantInfo,
   });
 }

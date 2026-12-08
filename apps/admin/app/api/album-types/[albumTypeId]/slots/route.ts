@@ -69,7 +69,7 @@ export async function POST(req: Request, { params }: { params: { albumTypeId: st
       key,
       label: label.trim(),
       kind,
-      max_photos: kind === "photo" ? Math.max(1, Number(maxPhotos) || 1) : 1,
+      max_photos: kind === "photo" ? Math.max(0, Math.min(50, Number.isFinite(Number(maxPhotos)) ? Number(maxPhotos) : 1)) : 1,
       filled_by: resolvedFilledBy,
       sort_order: nextSortOrder,
     })

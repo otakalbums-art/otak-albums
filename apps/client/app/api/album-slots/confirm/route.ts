@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadVariants, slotCount } from "@otak/supabase/album-variants";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { notifyAdmins } from "@otak/push";
@@ -27,19 +28,25 @@ export async function POST() {
   const albumTypeId = (student as any).classes?.album_type_id;
   if (!albumTypeId) return NextResponse.json({ error: "Для класу не обрано тип альбому" }, { status: 400 });
 
-  const { data: slots } = await supabase
+  const { data: allSlots } = await supabase
     .from("album_type_slots")
-    .select("id, label")
+    .select("id, kind, label, max_photos")
     .eq("album_type_id", albumTypeId)
     .eq("kind", "photo");
+  // Потрібні місця й кількість фото — за варіантом альбому дитини (0022).
+  const { data: me } = await supabase.from("students").select("album_variant_id").eq("id", student.id).single();
+  const { rows: variantRows } = await loadVariants(supabase, albumTypeId);
+  const need = new Map((allSlots ?? []).map((s: any) => [s.id, slotCount(s, me?.album_variant_id, variantRows)]));
+  const slots = (allSlots ?? []).filter((s: any) => (need.get(s.id) ?? 0) > 0);
 
   const slotIds = (slots ?? []).map((s: any) => s.id);
   const { data: filled } = slotIds.length
     ? await supabase.from("student_slot_photos").select("slot_id").eq("student_id", student.id).in("slot_id", slotIds)
     : { data: [] as any[] };
 
-  const filledSlotIds = new Set((filled ?? []).map((f: any) => f.slot_id));
-  const missing = (slots ?? []).filter((s: any) => !filledSlotIds.has(s.id));
+  const filledCount = new Map<string, number>();
+  for (const f of filled ?? []) filledCount.set(f.slot_id, (filledCount.get(f.slot_id) ?? 0) + 1);
+  const missing = slots.filter((s: any) => (filledCount.get(s.id) ?? 0) < (need.get(s.id) ?? 1));
 
   if (missing.length > 0) {
     return NextResponse.json(

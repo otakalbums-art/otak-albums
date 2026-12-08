@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SiteNav } from "./site-nav";
 import { ScrollToTop } from "./scroll-to-top";
+import { UpsellLayer } from "./upsell-layer";
 
 export const metadata: Metadata = {
   title: "Otak Albums — платформа для випускних фотозйомок",
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="uk">
       <body className="font-sans text-ink antialiased">
         <div className="mx-auto max-w-[1240px] px-[22px] py-6">
+          <UpsellLayer />
           <header className="mb-5 flex items-center gap-[11px]">
             {/* eslint-disable-next-line @next/next/no-img-element -- маленьке
                 статичне лого, той самий файл і ті самі пропорції, що й у

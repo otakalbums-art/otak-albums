@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadVariants, slotCount } from "@otak/supabase/album-variants";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
@@ -23,7 +24,7 @@ export async function PUT(req: Request, { params }: { params: { slotId: string }
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, class_id, album_variant_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
@@ -40,8 +41,10 @@ export async function PUT(req: Request, { params }: { params: { slotId: string }
   if (!slot || slot.kind !== "photo" || slot.album_type_id !== (student as any).classes?.album_type_id) {
     return NextResponse.json({ error: "Слот не знайдено" }, { status: 404 });
   }
-  if (photoIds.length > slot.max_photos) {
-    return NextResponse.json({ error: `Для цього слота можна обрати не більше ${slot.max_photos} фото` }, { status: 400 });
+  const { rows: variantRows } = await loadVariants(supabase, slot.album_type_id);
+  const allowed = slotCount(slot, (student as any).album_variant_id, variantRows);
+  if (photoIds.length > allowed) {
+    return NextResponse.json({ error: `Для цього місця можна обрати не більше ${allowed} фото` }, { status: 400 });
   }
 
   // Обирати можна будь-яке JPEG-фото свого класу — з обраного чи із загальної галереї.

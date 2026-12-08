@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadVariants, shiftedOrderAmount } from "@otak/supabase/album-variants";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { requireAdmin } from "@/lib/require-admin";
 import { broadcastClassChange } from "@/lib/class-realtime";
@@ -40,6 +41,25 @@ export async function PATCH(req: Request, { params }: { params: { studentId: str
   }
 
   const service = createSupabaseServiceRoleClient();
+
+  // Варіант альбому (0022): сума замовлення зсувається на різницю доплат.
+  if (body.albumVariantId !== undefined) {
+    const { data: current } = await service
+      .from("students")
+      .select("album_variant_id, order_amount, classes(album_type_id)")
+      .eq("id", params.studentId)
+      .maybeSingle();
+    if (!current) return NextResponse.json({ error: "Учня не знайдено" }, { status: 404 });
+    const { variants } = await loadVariants(service, (current as any).classes?.album_type_id);
+    const next = body.albumVariantId || null;
+    if (next && !variants.some((v) => v.id === next)) {
+      return NextResponse.json({ error: "Варіант не належить типу альбому класу" }, { status: 400 });
+    }
+    update.album_variant_id = next;
+    const amount = shiftedOrderAmount(current.order_amount, variants, current.album_variant_id, next);
+    if (amount !== null) update.order_amount = amount;
+  }
+
   const { data: student, error } = await service
     .from("students")
     .update(update as never)

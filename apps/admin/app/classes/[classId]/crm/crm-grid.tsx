@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PhotoPicker } from "./photo-picker";
 import { DualScroll } from "@otak/ui";
+import { frameNumber, slotCount, type AlbumVariant, type VariantSlotRow } from "@otak/supabase/album-variants";
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
 import { ImportStudents } from "./import-students";
@@ -20,6 +21,7 @@ type Slot = {
   max_photos: number;
   filled_by: "admin" | "student";
   sort_order: number;
+  position_labels?: string[];
 };
 
 type SlotPhoto = { id: string; filename: string; url: string | null; rawId?: string | null; rawFilename?: string | null };
@@ -40,6 +42,7 @@ type Student = {
   selection_confirmed_at: string | null;
   access_token: string;
   face_search_consent_at?: string | null;
+  album_variant_id?: string | null;
   shoot_time: string | null;
   deposit_amount: number | null;
   extra_payment_amount: number | null;
@@ -155,64 +158,101 @@ function TextCell({
 function PhotoCell({
   photos,
   onEdit,
+  count,
+  positionLabels = [],
 }: {
   photos: SlotPhoto[];
   onEdit: () => void;
+  /** Скільки фото потрібно в цьому місці для варіанту дитини (0 — місця немає). */
+  count: number;
+  positionLabels?: string[];
 }) {
+  if (count === 0) return <span className="text-[12px] text-ink-soft/60" title="У цьому варіанті альбому місця немає">не потрібно</span>;
   if (photos.length === 0) {
     return (
       <button onClick={onEdit} className="text-[13px] text-ink-soft hover:text-purple">
-        -
+        - <span className="text-[10.5px]">(0/{count})</span>
       </button>
     );
   }
   const link = "rounded px-1 py-px text-[8.5px] font-bold leading-tight";
   return (
-    <span className="flex items-start gap-1.5">
-      {photos.slice(0, 4).map((p) => (
-        <span key={p.id} className="flex w-[64px] flex-col items-center gap-0.5">
-          <button
-            onClick={onEdit}
-            title="Змінити вибір"
-            className="h-[38px] w-[30px] flex-shrink-0 rounded-[5px] border border-line bg-cover bg-center hover:border-purple"
-            style={p.url ? { backgroundImage: `url(${p.url})` } : undefined}
-          />
-          <span
-            className="w-full whitespace-normal break-all text-center font-mono text-[8.5px] leading-tight text-ink-soft"
-            title={p.filename}
-          >
-            {p.filename}
-          </span>
-          <span className="flex gap-0.5">
-            <a
-              href={`/api/photos/${p.id}/download`}
-              title={`Завантажити ${p.filename}`}
-              className={`${link} bg-purple-pale text-purple-deep hover:bg-purple hover:text-white`}
-            >
-              JPEG
-            </a>
-            {p.rawId ? (
-              <a
-                href={`/api/photos/${p.rawId}/download`}
-                title={`Завантажити ${p.rawFilename}`}
-                className={`${link} bg-[#E7F7EE] text-ok hover:bg-ok hover:text-white`}
-              >
-                RAW
-              </a>
-            ) : (
-              <span title="RAW цього кадру ще не завантажено на платформу" className={`${link} bg-line text-ink-soft/60 line-through`}>
-                RAW
-              </span>
+    <span className="flex flex-col gap-1">
+      <span className="flex items-start gap-1.5">
+        {photos.slice(0, Math.max(count, 1)).map((p, i) => (
+          <span key={p.id} className="flex w-[64px] flex-col items-center gap-0.5">
+            <button
+              onClick={onEdit}
+              title={`Змінити вибір · ${p.filename}`}
+              className="h-[38px] w-[30px] flex-shrink-0 rounded-[5px] border border-line bg-cover bg-center hover:border-purple"
+              style={p.url ? { backgroundImage: `url(${p.url})` } : undefined}
+            />
+            {/* У таблицях записують лише номер кадру: «R1__6486.JPG» -> «6486» */}
+            <span className="font-mono text-[12px] font-bold leading-tight text-ink" title={p.filename}>
+              {frameNumber(p.filename)}
+            </span>
+            {positionLabels[i] && (
+              <span className="w-full whitespace-normal text-center text-[8.5px] leading-tight text-purple-deep">{positionLabels[i]}</span>
             )}
+            <span className="flex gap-0.5">
+              <a
+                href={`/api/photos/${p.id}/download`}
+                title={`Завантажити ${p.filename}`}
+                className={`${link} bg-purple-pale text-purple-deep hover:bg-purple hover:text-white`}
+              >
+                JPEG
+              </a>
+              {p.rawId ? (
+                <a
+                  href={`/api/photos/${p.rawId}/download`}
+                  title={`Завантажити ${p.rawFilename}`}
+                  className={`${link} bg-[#E7F7EE] text-ok hover:bg-ok hover:text-white`}
+                >
+                  RAW
+                </a>
+              ) : (
+                <span title="RAW цього кадру ще не завантажено на платформу" className={`${link} bg-line text-ink-soft/60 line-through`}>
+                  RAW
+                </span>
+              )}
+            </span>
           </span>
-        </span>
-      ))}
-      {photos.length > 4 && (
-        <button onClick={onEdit} className="self-center text-[10px] text-ink-soft hover:text-purple">
-          +{photos.length - 4}
+        ))}
+      </span>
+      {photos.length < count && (
+        <button onClick={onEdit} className="self-start text-[10.5px] font-semibold text-warn hover:underline">
+          Обрано {photos.length} з {count}
         </button>
       )}
     </span>
+  );
+}
+
+/** Варіант альбому дитини (базовий або розширення з доплатою). */
+function VariantCell({
+  value,
+  variants,
+  onChange,
+}: {
+  value: string | null | undefined;
+  variants: AlbumVariant[];
+  onChange: (variantId: string | null) => void;
+}) {
+  return (
+    <select
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value || null)}
+      className={`max-w-[200px] rounded-[7px] border px-1.5 py-1 text-[12px] font-semibold outline-none focus:border-purple ${
+        value ? "border-purple bg-purple-pale text-purple-deep" : "border-line text-ink"
+      }`}
+    >
+      <option value="">Базовий</option>
+      {variants.map((v) => (
+        <option key={v.id} value={v.id}>
+          {v.name} (+{v.price} ₴)
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -593,6 +633,8 @@ function AddStudentRow({
 
 export function CrmGrid({ classId, title, shootDate }: { classId: string; title: string; shootDate: string | null }) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
+  const [variants, setVariants] = useState<AlbumVariant[]>([]);
+  const [variantSlots, setVariantSlots] = useState<VariantSlotRow[]>([]);
   const [students, setStudents] = useState<Student[] | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [timeGroups, setTimeGroups] = useState<TimeGroup[]>([]);
@@ -604,6 +646,8 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
       .then((r) => r.json())
       .then((data) => {
         setSlots(data.slots ?? []);
+        setVariants(data.variants ?? []);
+        setVariantSlots(data.variantSlots ?? []);
         setStudents(data.students ?? []);
         setQuestions(data.questions ?? []);
         setTimeGroups(data.timeGroups ?? []);
@@ -702,15 +746,22 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
     await refetch();
   }
 
+  const countFor = (student: Student, slot: Slot) =>
+    slot.kind === "photo" ? slotCount(slot, student.album_variant_id, variantSlots) : 1;
   const progressByStudent = useMemo(() => {
-    if (!slots || !students) return new Map<string, number>();
-    const map = new Map<string, number>();
+    if (!slots || !students) return new Map<string, { done: number; total: number }>();
+    const map = new Map<string, { done: number; total: number }>();
     for (const s of students) {
-      const done = slots.filter((slot) => isFilled(s.values[slot.id])).length;
-      map.set(s.id, done);
+      const needed = slots.filter((slot) => (slot.kind === "photo" ? slotCount(slot, s.album_variant_id, variantSlots) > 0 : true));
+      const done = needed.filter((slot) => {
+        const v = s.values[slot.id];
+        if (slot.kind !== "photo") return isFilled(v);
+        return v?.kind === "photo" && v.photos.length >= slotCount(slot, s.album_variant_id, variantSlots);
+      }).length;
+      map.set(s.id, { done, total: needed.length });
     }
     return map;
-  }, [slots, students]);
+  }, [slots, students, variantSlots]);
 
   if (slots === null || students === null) {
     return <p className="text-sm text-ink-soft">Завантажуємо…</p>;
@@ -718,7 +769,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
 
   const hasSlots = slots.length > 0;
   // Колонки після імені: прогрес (лише зі слотами), замовлення, завдаток, доплата, слоти, анкета.
-  const extraCols = (hasSlots ? 1 : 0) + 5 + slots.length + questions.length;
+  const extraCols = (hasSlots ? 1 : 0) + (variants.length > 0 ? 1 : 0) + 5 + slots.length + questions.length;
 
   return (
     <div>
@@ -788,10 +839,20 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   {hasSlots && (
                     <div className="min-w-[120px] flex-1">
                       <div className={label}>Прогрес</div>
-                      <ProgressBar done={progressByStudent.get(student.id) ?? 0} total={slots.length} />
+                      <ProgressBar done={progressByStudent.get(student.id)?.done ?? 0} total={progressByStudent.get(student.id)?.total ?? slots.length} />
                     </div>
                   )}
                 </div>
+                {variants.length > 0 && (
+                  <div>
+                    <div className={label}>Варіант альбому</div>
+                    <VariantCell
+                      value={student.album_variant_id}
+                      variants={variants}
+                      onChange={(v) => patchStudent(student.id, { albumVariantId: v })}
+                    />
+                  </div>
+                )}
                 <div>
                   <div className={label}>Замовлення</div>
                   <OrderCell
@@ -837,6 +898,8 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                         <PhotoCell
                           photos={value?.kind === "photo" ? value.photos : []}
                           onEdit={() => setPickerFor({ studentId: student.id, slot })}
+                          count={countFor(student, slot)}
+                          positionLabels={slot.position_labels}
                         />
                       ) : (
                         <TextCell
@@ -887,6 +950,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
             </th>
             <th className="whitespace-nowrap pl-4 pr-5">Прізвище та ім'я</th>
             {hasSlots && <th className="whitespace-nowrap pr-5">Прогрес</th>}
+            {variants.length > 0 && <th className="whitespace-nowrap pr-5">Варіант альбому</th>}
             <th className="whitespace-nowrap pr-5">Замовлення</th>
             <th className="whitespace-nowrap pr-3">Завдаток</th>
             <th className="whitespace-nowrap pr-5">Доплата</th>
@@ -951,7 +1015,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
               </td>
               {hasSlots && (
               <td className="whitespace-nowrap pr-5">
-                <ProgressBar done={progressByStudent.get(student.id) ?? 0} total={slots.length} />
+                <ProgressBar done={progressByStudent.get(student.id)?.done ?? 0} total={progressByStudent.get(student.id)?.total ?? slots.length} />
                 {student.selection_confirmed_at && (
                   <span
                     className="mt-1 inline-flex items-center gap-0.5 rounded-full bg-[#E7F7EE] px-1.5 py-0.5 text-[9.5px] font-bold text-ok"
@@ -961,6 +1025,15 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   </span>
                 )}
               </td>
+              )}
+              {variants.length > 0 && (
+                <td className="pr-5">
+                  <VariantCell
+                    value={student.album_variant_id}
+                    variants={variants}
+                    onChange={(v) => patchStudent(student.id, { albumVariantId: v })}
+                  />
+                </td>
               )}
               <td className="whitespace-nowrap pr-5">
                 <OrderCell
@@ -997,6 +1070,8 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                       <PhotoCell
                         photos={value?.kind === "photo" ? value.photos : []}
                         onEdit={() => setPickerFor({ studentId: student.id, slot })}
+                        count={countFor(student, slot)}
+                        positionLabels={slot.position_labels}
                       />
                     ) : (
                       <TextCell
@@ -1041,7 +1116,10 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
           classId={classId}
           studentId={pickerFor.studentId}
           slotLabel={pickerFor.slot.label}
-          maxPhotos={pickerFor.slot.max_photos}
+          maxPhotos={Math.max(
+            1,
+            countFor(students.find((s) => s.id === pickerFor.studentId) ?? ({} as Student), pickerFor.slot)
+          )}
           initialPhotoIds={
             ((students.find((s) => s.id === pickerFor.studentId)?.values[pickerFor.slot.id] as PhotoValue | undefined)
               ?.photos ?? []).map((p) => p.id)

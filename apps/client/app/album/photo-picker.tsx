@@ -16,6 +16,7 @@ type Tab = "favorites" | "all";
 export function PhotoPicker({
   slotLabel,
   maxPhotos,
+  positionLabels = [],
   favorites,
   allPhotos,
   initialPhotoIds,
@@ -24,6 +25,8 @@ export function PhotoPicker({
 }: {
   slotLabel: string;
   maxPhotos: number;
+  /** Що означає кожна позиція по черзі вибору («1 сторінка з текстом» …). */
+  positionLabels?: string[];
   favorites: Photo[];
   allPhotos: Photo[] | null;
   initialPhotoIds: string[];
@@ -65,12 +68,28 @@ export function PhotoPicker({
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="text-sm font-bold">
-            {slotLabel} — обери {maxPhotos === 1 ? "фото" : `до ${maxPhotos} фото`}
+            {slotLabel} — обери {maxPhotos === 1 ? "фото" : `${maxPhotos} фото`}
           </h3>
           <span className="shrink-0 text-xs text-ink-soft">
             {selected.length}/{maxPhotos}
           </span>
         </div>
+
+        {positionLabels.some(Boolean) && (
+          <ol className="mb-3 flex flex-wrap gap-1.5 text-[11px]">
+            {Array.from({ length: maxPhotos }, (_, i) => (
+              <li
+                key={i}
+                className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${
+                  selected[i] ? "bg-purple-pale text-purple-deep" : "bg-page text-ink-soft"
+                }`}
+              >
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-purple text-[9px] font-bold text-white">{i + 1}</span>
+                {positionLabels[i] || `Фото ${i + 1}`}
+              </li>
+            ))}
+          </ol>
+        )}
 
         <div className="mb-3 flex gap-[3px] self-start rounded-[9px] border border-line bg-page p-[3px]">
           <button
@@ -136,7 +155,8 @@ export function PhotoPicker({
                     )}
                     {isSelected && (
                       <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-purple text-[11px] font-bold text-white">
-                        <Check className="h-3 w-3" strokeWidth={3} />
+                        {/* Кілька фото в місці — показуємо порядок (позицію на сторінці). */}
+                        {maxPhotos > 1 ? selected.indexOf(p.id) + 1 : <Check className="h-3 w-3" strokeWidth={3} />}
                       </span>
                     )}
                     <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3 text-left font-mono text-[9px] text-white">

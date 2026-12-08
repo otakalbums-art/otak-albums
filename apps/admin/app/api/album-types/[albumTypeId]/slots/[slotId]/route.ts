@@ -12,13 +12,18 @@ export async function PATCH(req: Request, { params }: { params: { albumTypeId: s
   const user = await requireAdmin("album_types");
   if (!user) return NextResponse.json({ error: "Доступ заборонено" }, { status: 403 });
 
-  const { label, maxPhotos, filledBy, sortOrder } = await req.json();
+  const { label, maxPhotos, filledBy, sortOrder, positionLabels } = await req.json();
   const update: Record<string, unknown> = {};
   if (label !== undefined) {
     if (!label.trim()) return NextResponse.json({ error: "Вкажіть підпис слоту" }, { status: 400 });
     update.label = label.trim();
   }
-  if (maxPhotos !== undefined) update.max_photos = Math.max(1, Number(maxPhotos) || 1);
+  // 0 — у базовому альбомі місця немає, воно з'являється лише у варіантах (0022_album_variants.sql).
+  if (maxPhotos !== undefined) update.max_photos = Math.max(0, Math.min(50, Number(maxPhotos) || 0));
+  // Підписи позицій: «Сторінка 1 (з текстом)», «Сторінка 2»…
+  if (Array.isArray(positionLabels)) {
+    update.position_labels = positionLabels.map((l: unknown) => String(l ?? "").trim().slice(0, 80)).slice(0, 50);
+  }
   if (filledBy !== undefined) update.filled_by = filledBy;
   if (sortOrder !== undefined) update.sort_order = sortOrder;
 
