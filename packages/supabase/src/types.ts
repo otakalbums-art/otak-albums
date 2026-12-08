@@ -125,6 +125,12 @@ export type Database = {
         Update: { path?: string; created_at?: string };
         Relationships: [];
       };
+      photo_comments: {
+        Row: { id: string; student_id: string; photo_id: string; comment: string; created_at: string; updated_at: string };
+        Insert: { id?: string; student_id: string; photo_id: string; comment: string; created_at?: string; updated_at?: string };
+        Update: { id?: string; student_id?: string; photo_id?: string; comment?: string; created_at?: string; updated_at?: string };
+        Relationships: [];
+      };
       photo_faces: {
         Row: { id: string; photo_id: string; class_id: string; face_index: number; box: number[]; score: number; embedding: number[] };
         Insert: { id?: string; photo_id: string; class_id: string; face_index: number; box: number[]; score: number; embedding: number[] };

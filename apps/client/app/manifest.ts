@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Otak Albums",
     short_name: "Otak Albums",
     description: "Кабінет дитини: час фотосесії, анкета, галерея й альбом.",
-    start_url: "/cabinet",
+    start_url: "/gallery",
     display: "standalone",
     background_color: "#F5F5F7",
     theme_color: "#460464",

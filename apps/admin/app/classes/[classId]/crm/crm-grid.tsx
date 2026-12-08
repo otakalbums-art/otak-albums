@@ -6,7 +6,7 @@ import { DualScroll } from "@otak/ui";
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
 import { ImportStudents } from "./import-students";
-import { Camera, Check, Clock, FileText, Gift, Link2, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
+import { Camera, Check, Clock, FileText, Gift, Link2, MessageSquare, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classChannel, groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 
@@ -45,6 +45,7 @@ type Student = {
   extra_payment_amount: number | null;
   answers: Record<string, string>;
   options: { optionId: string; name: string; quantity: number }[];
+  photoComments?: { photoId: string; filename: string; comment: string; updatedAt: string }[];
   values: Record<string, PhotoValue | TextValue>;
 };
 
@@ -212,6 +213,29 @@ function PhotoCell({
         </button>
       )}
     </span>
+  );
+}
+
+/** Побажання батьків до фото: «R6__0740.JPG — Прибрати почервоніння». Посилання відкриває оригінал. */
+function PhotoCommentsCell({ comments }: { comments: { photoId: string; filename: string; comment: string; updatedAt: string }[] }) {
+  if (!comments.length) return <span className="text-[13px] text-ink-soft">-</span>;
+  return (
+    <div className="flex min-w-[200px] max-w-[320px] flex-col gap-1.5">
+      {comments.map((c) => (
+        <div key={c.photoId} className="rounded-[8px] bg-purple-pale/60 px-2 py-1 text-[12px] leading-snug">
+          <a
+            href={`/api/photos/${c.photoId}/download?inline=1`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono text-[10.5px] font-semibold text-purple hover:underline"
+            title={`Відкрити фото · ${new Date(c.updatedAt).toLocaleString("uk-UA")}`}
+          >
+            {c.filename}
+          </a>
+          <div className="text-ink">{c.comment}</div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -694,7 +718,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
 
   const hasSlots = slots.length > 0;
   // Колонки після імені: прогрес (лише зі слотами), замовлення, завдаток, доплата, слоти, анкета.
-  const extraCols = (hasSlots ? 1 : 0) + 4 + slots.length + questions.length;
+  const extraCols = (hasSlots ? 1 : 0) + 5 + slots.length + questions.length;
 
   return (
     <div>
@@ -798,6 +822,12 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                     onSet={(optionId, quantity) => setStudentOption(student.id, optionId, quantity)}
                   />
                 </div>
+                {(student.photoComments?.length ?? 0) > 0 && (
+                  <div>
+                    <div className={label}>Побажання до фото</div>
+                    <PhotoCommentsCell comments={student.photoComments ?? []} />
+                  </div>
+                )}
                 {slots.map((slot) => {
                   const value = student.values[slot.id];
                   return (
@@ -863,6 +893,11 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
             <th className="whitespace-nowrap pr-5">
               <span className="inline-flex items-center gap-1">
                 <ShoppingBag className="h-3.5 w-3.5" /> Додатково
+              </span>
+            </th>
+            <th className="whitespace-nowrap pr-5">
+              <span className="inline-flex items-center gap-1">
+                <MessageSquare className="h-3.5 w-3.5" /> Побажання до фото
               </span>
             </th>
             {slots.map((slot) => (
@@ -950,6 +985,9 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   catalog={optionCatalog}
                   onSet={(optionId, quantity) => setStudentOption(student.id, optionId, quantity)}
                 />
+              </td>
+              <td className="py-2 pr-5 align-top">
+                <PhotoCommentsCell comments={student.photoComments ?? []} />
               </td>
               {slots.map((slot) => {
                 const value = student.values[slot.id];

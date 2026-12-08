@@ -6,6 +6,7 @@ import { PhotoTile } from "@otak/ui";
 import { redirectToLogin } from "@/lib/session-redirect";
 import { CheckSquare, Download, EyeOff, Heart, ScanFace, X } from "lucide-react";
 import { FaceSearchButton } from "./face-search";
+import { PhotoViewer } from "./photo-viewer";
 
 type Photo = {
   id: string;
@@ -15,6 +16,7 @@ type Photo = {
   version?: string;
   category?: string;
   is_favorite: boolean;
+  comment?: string | null;
 };
 
 // Раз на 5 с питаємо лише відбиток галереї (/api/photos/version — кілька
@@ -71,6 +73,8 @@ export default function GalleryPage() {
   const [access, setAccess] = useState({ gallery: true, download: true });
   // «Знайти мою дитину»: згода батьків і результат пошуку (id фото дитини).
   const [faceConsent, setFaceConsent] = useState(false);
+  // Коментарі до фото (0021) — вимикаються разом із «Редагуванням батьками».
+  const [commentsEnabled, setCommentsEnabled] = useState(true);
   const [childIds, setChildIds] = useState<Set<string> | null>(null);
   // Фільтр за категорією (Портрети, Групові…) — назви й порядок з адмінки.
   const [categories, setCategories] = useState<{ key: string; label: string }[]>([]);
@@ -113,6 +117,7 @@ export default function GalleryPage() {
         });
         if (data.class) setClassInfo(data.class);
         setFaceConsent(!!data.faceConsent);
+        setCommentsEnabled(data.commentsEnabled !== false);
         setCategories(data.categories ?? []);
         const next = { gallery: data.galleryEnabled !== false, download: data.downloadEnabled !== false };
         setAccess((prev) => (prev.gallery === next.gallery && prev.download === next.download ? prev : next));
@@ -148,14 +153,6 @@ export default function GalleryPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!openPhotoId) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpenPhotoId(null);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [openPhotoId]);
 
   const activeCategory = categories.some((c) => c.key === category) ? category : "all";
   const byFilter = photos.filter(
@@ -169,7 +166,25 @@ export default function GalleryPage() {
     setFaceConsent(false);
     setChildIds(null);
   }
-  const openPhoto = photos.find((p) => p.id === openPhotoId) ?? null;
+  // Перегляд гортає той самий список, що показаний у сітці (з усіма фільтрами).
+  const openIndex = openPhotoId ? visible.findIndex((p) => p.id === openPhotoId) : -1;
+
+  async function saveComment(photoId: string, comment: string) {
+    const res = await fetch(`/api/photos/${photoId}/comment`, { method: "PUT", body: JSON.stringify({ comment }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      redirectToLogin();
+      return "Сесія завершилась";
+    }
+    if (!res.ok) return (data.error as string) ?? "Не вдалося зберегти";
+    setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, comment: data.comment ?? null } : p)));
+    // Своя зміна вже показана — запам'ятовуємо новий відбиток, щоб не тягнути весь список.
+    try {
+      const { v } = await (await fetch("/api/photos/version", { cache: "no-store" })).json();
+      if (v) lastVersion.current = v;
+    } catch {}
+    return null;
+  }
 
   async function toggleFavorite(photoId: string) {
     setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, is_favorite: !p.is_favorite } : p)));
@@ -371,6 +386,7 @@ export default function GalleryPage() {
               selecting ? () => toggleSelected(photo.id) : access.download ? () => setOpenPhotoId(photo.id) : undefined
             }
             downloadHref={selecting || !access.download ? undefined : `/api/photos/${photo.id}/download`}
+            hasNote={!!photo.comment}
           />
         ))}
       </div>
@@ -446,69 +462,35 @@ export default function GalleryPage() {
         </div>
       )}
 
-      {openPhoto && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
-          onClick={() => setOpenPhotoId(null)}
-        >
-          <button
-            onClick={() => setOpenPhotoId(null)}
-            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20"
-            aria-label="Закрити"
-          >
-            <X className="h-5 w-5" />
-          </button>
-
-          {/* Не <img> навмисно: тут лише стиснений preview, а зберігати треба
-              оригінал — для цього кнопка «Завантажити» нижче. */}
-          <div
-            role="img"
-            aria-label={openPhoto.filename}
-            onClick={(e) => e.stopPropagation()}
-            onContextMenu={(e) => e.preventDefault()}
-            onDragStart={(e) => e.preventDefault()}
-            className="h-[85vh] w-[90vw] select-none rounded-lg bg-contain bg-center bg-no-repeat shadow-2xl [-webkit-touch-callout:none]"
-            style={{ backgroundImage: `url(${openPhoto.previewUrl ?? openPhoto.thumbnailUrl})` }}
-          />
-
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-6 left-1/2 flex w-max max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 whitespace-nowrap rounded-2xl bg-black/50 px-4 py-2.5 backdrop-blur-sm"
-          >
-            <span className="hidden font-mono text-xs text-white/80 sm:inline">{openPhoto.filename}</span>
-            <button
-              onClick={() => toggleFavorite(openPhoto.id)}
-              className={`inline-flex items-center gap-1.5 text-sm font-bold ${openPhoto.is_favorite ? "text-white" : "text-white/60"}`}
-            >
-              <Heart className={`h-4 w-4 ${openPhoto.is_favorite ? "fill-white" : ""}`} />
-              {openPhoto.is_favorite ? "В обраному" : "В обране"}
-            </button>
-            <FaceSearchButton
-              key={openPhoto.id}
-              photoId={openPhoto.id}
-              imageUrl={openPhoto.previewUrl ?? openPhoto.thumbnailUrl}
-              consent={faceConsent}
-              onConsentGiven={() => setFaceConsent(true)}
-              onResult={(ids) => {
-                setChildIds(new Set(ids));
-                setFilter("all");
-                setCategory("all");
-                setOpenPhotoId(null);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-            />
-            {access.download && (
-              <a
-                href={`/api/photos/${openPhoto.id}/download`}
-                download
-                className="inline-flex items-center gap-1.5 text-sm font-bold text-white/80 hover:text-white"
-              >
-                <Download className="h-4 w-4" />
-                Завантажити
-              </a>
-            )}
-          </div>
-        </div>
+      {openIndex >= 0 && (
+        <PhotoViewer
+          photos={visible}
+          index={openIndex}
+          onIndexChange={(i) => setOpenPhotoId(visible[i]?.id ?? null)}
+          onClose={() => setOpenPhotoId(null)}
+          onToggleFavorite={toggleFavorite}
+          onSaveComment={saveComment}
+          commentsEnabled={commentsEnabled}
+          downloadEnabled={access.download}
+          extraActions={(p) => (
+            <span className="relative">
+              <FaceSearchButton
+                key={p.id}
+                photoId={p.id}
+                imageUrl={p.previewUrl ?? p.thumbnailUrl}
+                consent={faceConsent}
+                onConsentGiven={() => setFaceConsent(true)}
+                onResult={(ids) => {
+                  setChildIds(new Set(ids));
+                  setFilter("all");
+                  setCategory("all");
+                  setOpenPhotoId(null);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+            </span>
+          )}
+        />
       )}
     </div>
   );

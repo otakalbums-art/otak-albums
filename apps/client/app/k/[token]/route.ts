@@ -43,7 +43,8 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     }).catch((err) => console.error("[push] first-login notify:", err));
   }
 
-  const res = NextResponse.redirect(new URL("/cabinet", req.url));
+  // Одразу в галерею — головне, заради чого батьки відкривають посилання (кабінет — у меню).
+  const res = NextResponse.redirect(new URL("/gallery", req.url));
   res.cookies.set("otak_session", sessionToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

@@ -9,5 +9,5 @@ import { redirect } from "next/navigation";
 // проді otak-albums-client.vercel.app: сторінка "зависала" порожньою).
 export default function Home() {
   const hasSession = Boolean(cookies().get("otak_session")?.value);
-  redirect(hasSession ? "/cabinet" : "/login");
+  redirect(hasSession ? "/gallery" : "/login");
 }

@@ -3,8 +3,8 @@
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/cabinet", label: "Кабінет" },
   { href: "/gallery", label: "Галерея" },
+  { href: "/cabinet", label: "Кабінет" },
   { href: "/album", label: "Сформувати альбом" },
   { href: "/profile", label: "Мій профіль" },
 ];

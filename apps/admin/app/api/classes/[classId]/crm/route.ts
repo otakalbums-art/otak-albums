@@ -83,6 +83,21 @@ export async function GET(_req: Request, { params }: { params: { classId: string
     service.from("album_options").select("id, category, name, price").order("sort_order").order("created_at"),
   ]);
 
+  // Коментарі батьків до фото (0021_photo_comments.sql) — колонка «Побажання до фото».
+  const commentsByStudent = new Map<string, { photoId: string; filename: string; comment: string; updatedAt: string }[]>();
+  if (studentIds.length) {
+    const { data: comments } = await service
+      .from("photo_comments")
+      .select("student_id, photo_id, comment, updated_at, photos(filename)")
+      .in("student_id", studentIds)
+      .order("updated_at", { ascending: false });
+    for (const c of comments ?? []) {
+      const list = commentsByStudent.get(c.student_id) ?? [];
+      list.push({ photoId: c.photo_id, filename: (c as any).photos?.filename ?? "", comment: c.comment, updatedAt: c.updated_at });
+      commentsByStudent.set(c.student_id, list);
+    }
+  }
+
   const optionsByStudent = new Map<string, { optionId: string; name: string; quantity: number }[]>();
   for (const o of studentOptions ?? []) {
     const list = optionsByStudent.get(o.student_id) ?? [];
@@ -150,6 +165,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
     extra_payment_amount: s.extra_payment_amount,
     answers: answersByStudent.get(s.id) ?? {},
     options: optionsByStudent.get(s.id) ?? [],
+    photoComments: commentsByStudent.get(s.id) ?? [],
     values: valuesByStudent.get(s.id) ?? {},
   }));
 

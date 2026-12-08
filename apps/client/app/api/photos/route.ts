@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
   const g = await loadGallery(sessionToken);
   if (!g) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
-  const { supabase, classInfo, galleryEnabled, downloadEnabled, faceConsent, categories, rows, version } = g;
+  const { supabase, classInfo, galleryEnabled, downloadEnabled, faceConsent, commentsEnabled, categories, rows, version } = g;
 
   if (!galleryEnabled) {
     return NextResponse.json({ photos: [], class: classInfo, galleryEnabled, downloadEnabled, faceConsent, version });
@@ -52,6 +52,7 @@ export async function GET(req: Request) {
       // Змінюється, коли кадр замінено або для нього з'явилась мініатюра — галерея тоді бере новий URL.
       version: `${p.storage_path}|${sizeMark(thumbByPath.get(p.storage_path))}|${downloadEnabled ? "d" : "v"}`,
       is_favorite: p.is_favorite,
+      comment: p.comment,
     }))
     .filter((p) => !favoritesOnly || p.is_favorite)
     // За номером кадру, від нових до старих (не за часом надходження — камера дошлює старі кадри впереміш).
@@ -69,6 +70,7 @@ export async function GET(req: Request) {
     downloadEnabled,
     // Згода батьків на пошук дитини за обличчям (0019_faces.sql).
     faceConsent,
+    commentsEnabled,
     version,
   });
 }

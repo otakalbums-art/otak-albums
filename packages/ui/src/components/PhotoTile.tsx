@@ -12,6 +12,8 @@ interface PhotoTileProps {
   onOpen?: () => void;
   /** Посилання на завантаження оригіналу — кнопка ⤓ у кутку плитки. */
   downloadHref?: string;
+  /** Є коментар батьків до цього фото — показуємо позначку 💬. */
+  hasNote?: boolean;
 }
 
 /** Плитка фото в галереї: прев'ю, тег JPEG (або позначка вибору), сердечко "обране", кнопка завантаження. */
@@ -24,6 +26,7 @@ export function PhotoTile({
   onToggleSelect,
   onOpen,
   downloadHref,
+  hasNote,
 }: PhotoTileProps) {
   // Ліниве завантаження: фон-картинку ставимо, лише коли плитка за ~1,5 екрана
   // від видимої області — сотні фото не тягнуться одночасно при відкритті галереї.
@@ -96,6 +99,16 @@ export function PhotoTile({
             />
           </svg>
         </button>
+      )}
+      {hasNote && (
+        <span
+          title="Є ваше побажання до цього фото"
+          className="absolute bottom-[26px] left-[7px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-purple text-white shadow"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+        </span>
       )}
       {downloadHref && (
         <a
