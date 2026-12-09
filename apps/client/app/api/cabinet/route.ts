@@ -52,7 +52,7 @@ export async function GET() {
   const [{ data: students }, { data: photoSlots }, { count: photoCount }] = await Promise.all([
     supabase
       .from("students")
-      .select("id, first_name, last_name, is_staff, staff_role, shoot_time")
+      .select("id, first_name, last_name, is_staff, staff_role, shoot_time, album_variants(name)")
       .eq("class_id", klass.id)
       .order("is_staff")
       .order("shoot_time", { nullsFirst: false })
@@ -125,7 +125,11 @@ export async function GET() {
     shootTime: hhmm(s.shoot_time),
     answers: answersBy.get(s.id) ?? {},
     photos: picksBy.get(s.id) ?? {},
-    extras: extrasBy.get(s.id) ?? [],
+    // Обраний варіант альбому (0022) — тим самим чипом, що й додаткові послуги.
+    extras: [
+      ...((s as any).album_variants?.name ? [{ name: (s as any).album_variants.name as string, quantity: 1 }] : []),
+      ...(extrasBy.get(s.id) ?? []),
+    ],
   }));
 
   const taken = Object.fromEntries(rows.filter((r) => r.shootTime).map((r) => [r.shootTime!, r.id]));
