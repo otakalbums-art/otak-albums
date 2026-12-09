@@ -34,13 +34,21 @@ export async function POST(req: Request) {
   // Без явного порядку — новий тип стає в кінець списку.
   let resolvedSortOrder = Number(typeSortOrder);
   if (typeSortOrder === undefined || typeSortOrder === "" || Number.isNaN(resolvedSortOrder)) {
-    const { data: last } = await service
-      .from("album_types")
-      .select("sort_order")
-      .order("sort_order", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    resolvedSortOrder = (last?.sort_order ?? 0) + 10;
+    const { data: all } = await service.from("album_types").select("category, sort_order").order("sort_order");
+    const cat = category?.trim() || null;
+    const inCat = (all ?? []).filter((t) => (t.category ?? null) === cat);
+    const max = (all ?? []).reduce((m, t) => Math.max(m, t.sort_order), 0);
+    if (!inCat.length) resolvedSortOrder = max + 10;
+    else {
+      // Одразу після останнього в категорії; наступні (інші категорії) зсуваємо на 1, якщо місця немає.
+      const lastInCat = inCat[inCat.length - 1].sort_order;
+      resolvedSortOrder = lastInCat + 1;
+      const after = (all ?? []).filter((t) => t.sort_order >= resolvedSortOrder);
+      if (after.length) {
+        const { data: rows } = await service.from("album_types").select("id, sort_order").gte("sort_order", resolvedSortOrder);
+        await Promise.all((rows ?? []).map((r) => service.from("album_types").update({ sort_order: r.sort_order + 1 }).eq("id", r.id)));
+      }
+    }
   }
 
   const { data: albumType, error } = await service

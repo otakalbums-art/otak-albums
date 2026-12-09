@@ -9,6 +9,8 @@ type AlbumType = {
   name: string;
   category: string | null;
   sort_order: number;
+  position?: number;
+  positionsTotal?: number;
   page_count: number | null;
   price: number | null;
   cost_price: number | null;
@@ -18,7 +20,7 @@ export function AlbumTypeEditForm({ albumType, onClose }: { albumType: AlbumType
   const router = useRouter();
   const [name, setName] = useState(albumType.name);
   const [category, setCategory] = useState(albumType.category ?? "");
-  const [sortOrder, setSortOrder] = useState(String(albumType.sort_order ?? 0));
+  const [position, setPosition] = useState(String(albumType.position ?? 1));
   const [pageCount, setPageCount] = useState(albumType.page_count ? String(albumType.page_count) : "");
   const [price, setPrice] = useState(albumType.price ? String(albumType.price) : "");
   const [costPrice, setCostPrice] = useState(albumType.cost_price ? String(albumType.cost_price) : "");
@@ -30,7 +32,7 @@ export function AlbumTypeEditForm({ albumType, onClose }: { albumType: AlbumType
     setSaving(true);
     const res = await fetch(`/api/album-types/${albumType.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ name, category, sortOrder, pageCount: pageCount || null, price: price || null, costPrice: costPrice || null }),
+      body: JSON.stringify({ name, category, position: position || null, pageCount: pageCount || null, price: price || null, costPrice: costPrice || null }),
     });
     const data = await res.json();
     setSaving(false);
@@ -65,13 +67,23 @@ export function AlbumTypeEditForm({ albumType, onClose }: { albumType: AlbumType
           />
         </div>
         <div>
-          <label className="mb-1 block text-[10px] text-ink-soft" title="Менше число — вище у списку">Порядок</label>
+          <label
+            className="mb-1 block text-[10px] text-ink-soft"
+            title="1 — перший у своїй категорії, 2 — другий і так далі. Інші альбоми категорії зсунуться самі."
+          >
+            Місце в списку
+          </label>
           <input
             type="number"
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value)}
+            min={1}
+            max={albumType.positionsTotal ?? undefined}
+            value={position}
+            onChange={(e) => setPosition(e.target.value)}
             className="w-full rounded-[8px] border border-line px-2 py-1.5 text-xs outline-none focus:border-purple"
           />
+          <p className="mt-1 text-[10px] leading-tight text-ink-soft">
+            1 — перший у категорії{albumType.positionsTotal ? `, усього ${albumType.positionsTotal}` : ""}. Решта зсунуться самі.
+          </p>
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2">

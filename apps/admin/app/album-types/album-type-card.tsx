@@ -10,6 +10,8 @@ type AlbumType = {
   name: string;
   category: string | null;
   sort_order: number;
+  position?: number;
+  positionsTotal?: number;
   page_count: number | null;
   price: number | null;
   cost_price: number | null;

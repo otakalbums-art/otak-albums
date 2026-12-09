@@ -30,6 +30,8 @@ export default async function AlbumTypesPage() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(t);
   }
+  // Місце в категорії (1, 2, 3…) — саме його показує й редагує форма.
+  for (const list of Array.from(groups.values())) list.forEach((t, i) => Object.assign(t, { position: i + 1, positionsTotal: list.length }));
 
   const categories = Array.from(
     new Set([...(albumTypes ?? []).map((t) => t.category), ...(options ?? []).map((o) => o.category)].filter(Boolean))
