@@ -247,11 +247,13 @@ function VariantCell({
       }`}
     >
       <option value="">Базовий</option>
-      {variants.map((v) => (
-        <option key={v.id} value={v.id}>
-          {v.name} (+{v.price} ₴)
-        </option>
-      ))}
+      {variants
+        .filter((v) => v.enabled !== false || v.id === value)
+        .map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.name} (+{v.price} ₴){v.enabled === false ? " — вимкнено" : ""}
+          </option>
+        ))}
     </select>
   );
 }

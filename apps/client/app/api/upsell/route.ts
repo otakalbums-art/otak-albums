@@ -36,7 +36,7 @@ export async function GET() {
   if (!student || !klass || klass.status === "archived") return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
 
   const { variants } = await loadVariants(supabase, klass.album_type_id);
-  const promoted = variants.filter((v) => v.promote);
+  const promoted = variants.filter((v) => v.promote && v.enabled !== false);
   if (!promoted.length || !klass.shoot_date) {
     return NextResponse.json({ showAfter: null, offers: [], currentVariantId: student.album_variant_id, editingEnabled: false });
   }

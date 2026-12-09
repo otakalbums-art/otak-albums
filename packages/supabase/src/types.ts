@@ -132,9 +132,9 @@ export type Database = {
         Relationships: [];
       };
       album_variants: {
-        Row: { id: string; album_type_id: string; name: string; description: string | null; price: number; promote: boolean; image_path: string | null; sort_order: number; created_at: string };
-        Insert: { id?: string; album_type_id: string; name: string; description?: string | null; price?: number; promote?: boolean; image_path?: string | null; sort_order?: number; created_at?: string };
-        Update: { id?: string; album_type_id?: string; name?: string; description?: string | null; price?: number; promote?: boolean; image_path?: string | null; sort_order?: number; created_at?: string };
+        Row: { id: string; album_type_id: string; name: string; description: string | null; price: number; promote: boolean; enabled: boolean; image_path: string | null; sort_order: number; created_at: string };
+        Insert: { id?: string; album_type_id: string; name: string; description?: string | null; price?: number; promote?: boolean; enabled?: boolean; image_path?: string | null; sort_order?: number; created_at?: string };
+        Update: { id?: string; album_type_id?: string; name?: string; description?: string | null; price?: number; promote?: boolean; enabled?: boolean; image_path?: string | null; sort_order?: number; created_at?: string };
         Relationships: [];
       };
       album_variant_slots: {

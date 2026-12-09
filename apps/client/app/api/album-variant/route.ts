@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const { variantId } = await req.json().catch(() => ({ variantId: undefined }));
   const next = variantId || null;
   const { variants } = await loadVariants(supabase, klass.album_type_id);
-  if (next && !variants.some((v) => v.id === next)) return NextResponse.json({ error: "Варіант не знайдено" }, { status: 404 });
+  if (next && !variants.some((v) => v.id === next && v.enabled !== false)) return NextResponse.json({ error: "Варіант не знайдено" }, { status: 404 });
   if (next === (student.album_variant_id ?? null)) return NextResponse.json({ ok: true, variantId: next });
 
   const update: Record<string, unknown> = { album_variant_id: next, selection_confirmed_at: null };

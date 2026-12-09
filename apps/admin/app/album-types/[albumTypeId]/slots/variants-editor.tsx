@@ -12,6 +12,7 @@ type Variant = {
   description: string | null;
   price: number;
   promote: boolean;
+  enabled: boolean;
   image_path: string | null;
   imageUrl: string | null;
 };
@@ -54,13 +55,18 @@ function VariantCard({ variant, photoSlots, rows }: { variant: Variant; photoSlo
   }
 
   async function remove() {
-    if (!confirm(`Видалити варіант «${variant.name}»? У дітей, які його обрали, стане базовий альбом.`)) return;
+    if (
+      !confirm(
+        `Видалити варіант «${variant.name}»? У дітей, які його обрали, стане базовий альбом, а доплату буде знято із суми замовлення.\n\nЯкщо треба лише прибрати його від батьків — краще вимкніть перемикач «Увімкнено».`
+      )
+    )
+      return;
     await fetch(`/api/album-variants/${variant.id}`, { method: "DELETE" });
     router.refresh();
   }
 
   return (
-    <div className="rounded-xl border border-line p-3.5">
+    <div className={`rounded-xl border border-line p-3.5 ${variant.enabled ? "" : "bg-page opacity-75"}`}>
       <div className="mb-2.5 flex flex-wrap items-end gap-2.5">
         <label className="min-w-[200px] flex-1 text-[11px] font-semibold text-ink-soft">
           Назва
@@ -127,6 +133,10 @@ function VariantCard({ variant, photoSlots, rows }: { variant: Variant; photoSlo
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-2 text-[12.5px]">
+          <Toggle checked={variant.enabled} onChange={(v) => patch({ enabled: v })} aria-label="Увімкнено" />
+          {variant.enabled ? "Увімкнено" : <span className="font-semibold text-warn">Вимкнено — батьки не бачать</span>}
+        </span>
         <span className="inline-flex items-center gap-2 text-[12.5px]">
           <Toggle checked={variant.promote} onChange={(v) => patch({ promote: v })} aria-label="Пропонувати батькам" />
           Пропонувати батькам (спливне вікно й панель у кабінеті)

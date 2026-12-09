@@ -10,6 +10,8 @@ export type AlbumVariant = {
   description: string | null;
   price: number;
   promote: boolean;
+  /** false — вимкнено: батьки не бачать, у тих, хто вже обрав, лишається. */
+  enabled: boolean;
   image_path: string | null;
   sort_order: number;
 };
@@ -39,7 +41,7 @@ export async function loadVariants(supabase: any, albumTypeId: string | null | u
   if (!albumTypeId) return { variants: [] as AlbumVariant[], rows: [] as VariantSlotRow[] };
   const { data: variants } = await supabase
     .from("album_variants")
-    .select("id, album_type_id, name, description, price, promote, image_path, sort_order")
+    .select("id, album_type_id, name, description, price, promote, enabled, image_path, sort_order")
     .eq("album_type_id", albumTypeId)
     .order("sort_order")
     .order("created_at");

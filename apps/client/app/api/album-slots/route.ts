@@ -48,7 +48,9 @@ export async function GET() {
     .map((s: any) => ({ ...s, max_photos: slotCount(s, variantId, variantRows) }))
     .filter((s: any) => s.max_photos > 0);
   const variantInfo = {
-    variants: variants.map((v) => ({ id: v.id, name: v.name, description: v.description, price: v.price })),
+    variants: variants
+      .filter((v) => v.enabled !== false || v.id === variantId)
+      .map((v) => ({ id: v.id, name: v.name, description: v.description, price: v.price })),
     variantId,
     basePrice: klass?.album_types?.price ?? null,
   };
