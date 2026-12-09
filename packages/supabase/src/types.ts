@@ -82,6 +82,7 @@ export type Database = {
           cost_price: number | null;
           category: string | null;
           sort_order: number;
+          base_description: string | null;
         };
         Insert: {
           id?: string;
@@ -93,6 +94,7 @@ export type Database = {
           cost_price?: number | null;
           category?: string | null;
           sort_order?: number;
+          base_description?: string | null;
         };
         Update: {
           id?: string;
@@ -104,6 +106,7 @@ export type Database = {
           cost_price?: number | null;
           category?: string | null;
           sort_order?: number;
+          base_description?: string | null;
         };
         Relationships: [];
       };

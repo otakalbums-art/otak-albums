@@ -19,7 +19,7 @@ export default async function AlbumTypeSlotsPage({ params }: { params: { albumTy
 
   const { data: albumType } = await supabase
     .from("album_types")
-    .select("id, name, price")
+    .select("id, name, price, base_description")
     .eq("id", params.albumTypeId)
     .maybeSingle();
 
@@ -56,6 +56,7 @@ export default async function AlbumTypeSlotsPage({ params }: { params: { albumTy
           variants={variants.map((v) => ({ ...v, imageUrl: v.image_path ? urlByPath.get(v.image_path) ?? null : null }))}
           rows={rows}
           basePrice={albumType.price ?? null}
+          baseDescription={albumType.base_description ?? null}
         />
       </Card>
     </div>

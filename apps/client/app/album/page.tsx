@@ -39,6 +39,7 @@ export default function AlbumPage() {
   const [variants, setVariants] = useState<Variant[]>([]);
   const [variantId, setVariantId] = useState<string | null>(null);
   const [basePrice, setBasePrice] = useState<number | null>(null);
+  const [baseDescription, setBaseDescription] = useState<string | null>(null);
   const [variantSaving, setVariantSaving] = useState(false);
   const [variantError, setVariantError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -68,6 +69,7 @@ export default function AlbumPage() {
         setVariants(data.variants ?? []);
         setVariantId(data.variantId ?? null);
         setBasePrice(data.basePrice ?? null);
+        setBaseDescription(data.baseDescription ?? null);
       })
       .catch(() => {});
   }
@@ -203,7 +205,7 @@ export default function AlbumPage() {
         <div className="mb-4 rounded-xl border border-line bg-card p-3.5">
           <div className="mb-2 text-[12.5px] font-bold">Варіант альбому</div>
           <div className="grid gap-2 sm:grid-cols-3">
-            {[{ id: null as string | null, name: "Базовий", description: null as string | null, price: 0 }, ...variants].map((v) => {
+            {[{ id: null as string | null, name: "Базовий", description: baseDescription, price: 0 }, ...variants].map((v) => {
               const active = (variantId ?? null) === v.id;
               return (
                 <button
@@ -219,7 +221,16 @@ export default function AlbumPage() {
                     {active && <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-purple" />}
                   </div>
                   <div className="mt-0.5 text-[12px] font-semibold text-purple-deep">
-                    {v.id ? `+${v.price} ₴` : basePrice ? `${basePrice} ₴` : "входить у вартість"}
+                    {basePrice ? (
+                      <>
+                        {basePrice + v.price} ₴
+                        {v.id && <span className="ml-1 font-normal text-ink-soft">(+{v.price} ₴)</span>}
+                      </>
+                    ) : v.id ? (
+                      `+${v.price} ₴`
+                    ) : (
+                      "входить у вартість"
+                    )}
                   </div>
                   {v.description && <div className="mt-1 whitespace-pre-line text-[11.5px] text-ink-soft">{v.description}</div>}
                 </button>

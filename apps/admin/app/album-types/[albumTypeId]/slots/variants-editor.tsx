@@ -165,15 +165,30 @@ export function VariantsEditor({
   variants,
   rows,
   basePrice,
+  baseDescription,
 }: {
   albumTypeId: string;
   slots: Slot[];
   variants: Variant[];
   rows: Row[];
   basePrice: number | null;
+  baseDescription: string | null;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [baseDesc, setBaseDesc] = useState(baseDescription ?? "");
+  const [baseState, setBaseState] = useState<string | null>(null);
+
+  async function saveBaseDesc() {
+    if (baseDesc.trim() === (baseDescription ?? "")) return;
+    setBaseState("Зберігаємо…");
+    const res = await fetch(`/api/album-types/${albumTypeId}`, { method: "PATCH", body: JSON.stringify({ baseDescription: baseDesc }) });
+    setBaseState(res.ok ? "Збережено" : "Не вдалося зберегти");
+    if (res.ok) {
+      setTimeout(() => setBaseState(null), 1500);
+      router.refresh();
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const photoSlots = slots.filter((s) => s.kind === "photo");
 
@@ -193,6 +208,23 @@ export function VariantsEditor({
         альбому{basePrice ? ` (${basePrice} ₴)` : ""}. Варіант обирають батьки в кабінеті або адмін у CRM — від нього
         залежить, скільки фото треба обрати в кожне місце.
       </p>
+      <div className="rounded-xl border border-line p-3.5">
+        <div className="mb-1 text-[13px] font-bold">
+          Базовий{basePrice ? ` — ${basePrice} ₴` : ""}
+        </div>
+        <label className="text-[11px] font-semibold text-ink-soft">
+          Короткий опис для батьків {baseState && <span className="ml-2 font-normal">{baseState}</span>}
+          <textarea
+            value={baseDesc}
+            onChange={(e) => setBaseDesc(e.target.value)}
+            onBlur={saveBaseDesc}
+            rows={2}
+            maxLength={300}
+            placeholder="Напр. «Обираєте один портрет на першу сторінку, один на другу сторінку та одне фото в кубі»"
+            className={`${input} mt-1 block w-full font-normal text-ink`}
+          />
+        </label>
+      </div>
       {photoSlots.length === 0 && (
         <p className="text-xs font-semibold text-warn">Спершу додайте фото-місця вище — варіанти змінюють їхню кількість фото.</p>
       )}

@@ -20,7 +20,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, selection_confirmed_at, album_variant_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, album_types(price))")
+    .select("id, class_id, selection_confirmed_at, album_variant_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, album_types(price, base_description))")
     .eq("session_token", sessionToken)
     .single();
 
@@ -53,6 +53,7 @@ export async function GET() {
       .map((v) => ({ id: v.id, name: v.name, description: v.description, price: v.price })),
     variantId,
     basePrice: klass?.album_types?.price ?? null,
+    baseDescription: klass?.album_types?.base_description ?? null,
   };
 
   const slotIds = (slots ?? []).map((s: any) => s.id);

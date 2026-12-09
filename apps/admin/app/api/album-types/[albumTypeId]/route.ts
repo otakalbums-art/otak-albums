@@ -11,7 +11,7 @@ export async function PATCH(req: Request, { params }: { params: { albumTypeId: s
   const user = await requireAdmin("album_types");
   if (!user) return NextResponse.json({ error: "Доступ заборонено" }, { status: 403 });
 
-  const { name, category, sortOrder, pageCount, price, costPrice } = await req.json();
+  const { name, category, sortOrder, pageCount, price, costPrice, baseDescription } = await req.json();
   const update: Record<string, unknown> = {};
   if (name !== undefined) {
     if (!name.trim()) return NextResponse.json({ error: "Вкажіть назву типу альбому" }, { status: 400 });
@@ -22,6 +22,7 @@ export async function PATCH(req: Request, { params }: { params: { albumTypeId: s
   if (pageCount !== undefined) update.page_count = pageCount ? Number(pageCount) : null;
   if (price !== undefined) update.price = price ? Number(price) : null;
   if (costPrice !== undefined) update.cost_price = costPrice ? Number(costPrice) : null;
+  if (baseDescription !== undefined) update.base_description = String(baseDescription ?? "").trim().slice(0, 300) || null;
 
   const service = createSupabaseServiceRoleClient();
   const { data: albumType, error } = await service
