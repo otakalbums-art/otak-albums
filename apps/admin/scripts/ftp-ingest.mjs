@@ -422,6 +422,7 @@ const jpegQueue = [];
 const rawQueue = [];
 let jpegActive = 0;
 let rawActive = false;
+const inFlight = new Set(); // шляхи, які вивантажуються просто зараз
 
 function enqueue(filePath) {
   const fileType = detectFileType(path.basename(filePath));
@@ -454,6 +455,15 @@ function pump() {
 }
 
 async function ingest(filePath) {
+  inFlight.add(filePath);
+  try {
+    await ingestFile(filePath);
+  } finally {
+    inFlight.delete(filePath);
+  }
+}
+
+async function ingestFile(filePath) {
   const rel = path.relative(DROP_ROOT, filePath);
   const segments = rel.split(path.sep);
   const classId = segments[0];
@@ -475,8 +485,11 @@ async function ingest(filePath) {
   let category = (await categoryKeys()).includes(maybeCategory) ? maybeCategory : "uncategorized";
 
   try {
-    const { data: klass } = await supabase.from("classes").select("id").eq("id", classId).maybeSingle();
+    const { data: klass, error: classError } = await supabase.from("classes").select("id").eq("id", classId).maybeSingle();
+    // База не відповіла — це збій (у _errors і на повтор), а не «невідомий клас».
+    if (classError) throw classError;
     if (!klass) {
+      skipped.add(filePath);
       log(`[ftp-ingest] невідомий class_id у шляху, пропускаю: ${rel}`);
       return;
     }
@@ -486,6 +499,7 @@ async function ingest(filePath) {
     // заголовок) — довіряємо розширенню файлу, як і форма ручного
     // завантаження в адмінці (app/api/photos/upload/route.ts).
     if (fileType === "jpeg" && !(await isJpeg(filePath))) {
+      skipped.add(filePath);
       log(`[ftp-ingest] файл не є валідним JPEG (за magic bytes), пропускаю: ${rel}`);
       return;
     }
@@ -535,7 +549,7 @@ async function ingest(filePath) {
 
     // Той самий кадр уже є (камера перенадіслала після обриву) — замінюємо файл
     // у наявному записі: вибір учнів, обране й CRM-слоти, прив'язані до id, лишаються.
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from("photos")
       .select("id, storage_path")
       .eq("class_id", classId)
@@ -543,6 +557,7 @@ async function ingest(filePath) {
       .eq("filename", filename)
       .order("uploaded_at", { ascending: false })
       .limit(1);
+    if (existingError) throw existingError;
     const previous = existing?.[0];
 
     if (previous) {
@@ -575,6 +590,7 @@ async function ingest(filePath) {
     await fs.promises.mkdir(path.dirname(dest), { recursive: true });
     await fs.promises.rename(filePath, dest);
 
+    markDelivered(classId, filename);
     log(
       `[ftp-ingest] ✓ ${filename} -> клас ${classId}, категорія "${category}", ${folder} (${fileType})${previous ? " — замінено попередню версію" : ""}`
     );
@@ -583,8 +599,128 @@ async function ingest(filePath) {
     const dest = path.join(DROP_ROOT, classId, category, "_errors", filename);
     await fs.promises.mkdir(path.dirname(dest), { recursive: true }).catch(() => {});
     await fs.promises.rename(filePath, dest).catch(() => {});
+    markFailed(classId, filename, err.message);
   }
 }
+
+// --- повтор невдалих вивантажень ---
+// Збій Supabase (тайм-аут, 500) не має губити фото: файл лежить у _errors, і
+// ми пробуємо знову через 1, 2, 5, 15, 30 хв, а далі — щогодини, поки не
+// вийде. Сюди ж потрапляють JPEG, що застрягли в папці категорії (черга живе
+// в пам'яті й губиться, якщо приймач перезапустили посеред вивантаження).
+const RETRY_UNIT_MS = Number(process.env.INGEST_RETRY_UNIT_MS || 60_000);
+const RETRY_DELAYS = [1, 2, 5, 15, 30, 60]; // хв; останнє — для всіх наступних спроб
+const RETRY_BATCH = 10; // за раз, щоб повтори не заважали свіжим кадрам
+const STUCK_AFTER = 30; // хв: довше камера один JPEG не передає
+const ALERT_AFTER_FAILS = 5; // ~23 хв безуспішних спроб — кличемо людину
+const failures = new Map(); // "classId/filename" -> { fails, nextAt, reason, notified }
+const skipped = new Set(); // не JPEG / неіснуючий клас — повторювати немає сенсу
+let retrying = false;
+
+function markFailed(classId, filename, reason) {
+  const key = `${classId}/${filename}`;
+  const f = failures.get(key) ?? { fails: 0, notified: false };
+  f.fails++;
+  f.reason = reason;
+  f.nextAt = Date.now() + RETRY_DELAYS[Math.min(f.fails, RETRY_DELAYS.length) - 1] * RETRY_UNIT_MS;
+  failures.set(key, f);
+}
+function markDelivered(classId, filename) {
+  const key = `${classId}/${filename}`;
+  if (failures.delete(key)) log(`[retry] ✓ ${filename}: дозавантажено після збою`);
+}
+
+async function listFiles(dir) {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  return entries.filter((e) => e.isFile()).map((e) => path.join(dir, e.name));
+}
+
+/** Файли на повтор: усе з _errors + JPEG, що давно лежать у папці категорії й ніким не обробляються. */
+async function filesToRetry() {
+  const found = [];
+  const dirs = async (d) =>
+    (await fs.promises.readdir(d, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => e.name);
+  for (const classId of await dirs(DROP_ROOT)) {
+    const classDir = path.join(DROP_ROOT, classId);
+    for (const category of ["", ...(await dirs(classDir)).filter((c) => !c.startsWith("_"))]) {
+      const home = path.join(classDir, category);
+      if (category) for (const file of await listFiles(path.join(home, "_errors"))) found.push({ classId, home, file });
+      for (const file of await listFiles(home)) {
+        if (detectFileType(path.basename(file)) !== "jpeg" || skipped.has(file) || inFlight.has(file) || jpegQueue.includes(file)) continue;
+        const st = await fs.promises.stat(file).catch(() => null);
+        if (st && Date.now() - st.mtimeMs > STUCK_AFTER * RETRY_UNIT_MS) found.push({ classId, home, file });
+      }
+    }
+  }
+  return found;
+}
+
+async function retryFailed() {
+  // Свіжі кадри важливіші: поки вони в черзі, повтори чекають.
+  if (retrying || jpegQueue.length) return;
+  retrying = true;
+  try {
+    const now = Date.now();
+    const due = (await filesToRetry())
+      .filter(({ classId, file }) => (failures.get(`${classId}/${path.basename(file)}`)?.nextAt ?? 0) <= now)
+      .slice(0, RETRY_BATCH);
+    for (const { classId, home, file } of due) {
+      const filename = path.basename(file);
+      try {
+        const { mtimeMs } = await fs.promises.stat(file);
+        // Запис, новіший за цей файл, — отже кадр уже на платформі: відповідь
+        // загубилась уже після збереження, або камера сама надіслала його ще раз.
+        // Без цієї перевірки був би дубль, якщо фото вже пересортували в іншу категорію.
+        const { data, error } = await supabase
+          .from("photos")
+          .select("id")
+          .eq("class_id", classId)
+          .eq("filename", filename)
+          .gte("uploaded_at", new Date(mtimeMs).toISOString())
+          .limit(1);
+        if (error) throw error;
+        if (data.length) {
+          const dest = path.join(home, "_ingested", filename);
+          await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+          await fs.promises.rename(file, dest);
+          markDelivered(classId, filename);
+          continue;
+        }
+        const target = path.join(home, filename);
+        if (file !== target) {
+          if (fs.existsSync(target)) continue; // камера саме передає цей кадр знову
+          await fs.promises.rename(file, target);
+        }
+        enqueue(target);
+      } catch (err) {
+        markFailed(classId, filename, err.message);
+        log(`[retry] ✗ ${filename}: ${err.message}`);
+        // База не відповідає — решту не мучимо, спробуємо наступного разу.
+        break;
+      }
+    }
+    await alertFailures();
+  } catch (err) {
+    log(`[retry] ✗ ${err.message}`);
+  } finally {
+    retrying = false;
+  }
+}
+
+/** Одне сповіщення на всі нові «застряглі» фото, а не по пушу на кожне. */
+async function alertFailures() {
+  const fresh = [...failures].filter(([, f]) => f.fails >= ALERT_AFTER_FAILS && !f.notified);
+  if (!fresh.length) return;
+  const names = fresh.map(([key]) => key.split("/").pop());
+  const sent = await notifyAdmins({
+    tab: "ftp",
+    title: `Не завантажились фото: ${fresh.length}`,
+    body: `${names.slice(0, 5).join(", ")}${names.length > 5 ? "…" : ""}. Причина: ${fresh[0][1].reason}. Копії збережено на сервері, пробуватиму далі щогодини.`,
+    url: "/ftp-import",
+  });
+  if (sent) for (const [, f] of fresh) f.notified = true;
+}
+setInterval(retryFailed, RETRY_UNIT_MS);
 
 // Копії вже відправлених файлів (_ingested) і обрізані (_incomplete) лежать на
 // диску сервера лише як страховка — старші за 3 дні видаляємо, щоб диск не заповнився.
@@ -614,7 +750,7 @@ setInterval(cleanupOld, 6 * 60 * 60 * 1000);
 // підписуючи запит тим самим FTP_CONTROL_SECRET, яким адмінка керує приймачем.
 const ADMIN_URL = (process.env.ADMIN_URL || "https://admin.otakalbums.online").replace(/\/$/, "");
 async function notifyAdmins(payload) {
-  if (!CONTROL_SECRET) return;
+  if (!CONTROL_SECRET) return false;
   try {
     const res = await fetch(`${ADMIN_URL}/api/push/internal`, {
       method: "POST",
@@ -622,8 +758,10 @@ async function notifyAdmins(payload) {
       body: JSON.stringify(payload),
     });
     if (!res.ok) log(`[push] ✗ адмінка відповіла ${res.status}`);
+    return res.ok;
   } catch (err) {
     log(`[push] ✗ не вдалося надіслати: ${err.message}`);
+    return false;
   }
 }
 
