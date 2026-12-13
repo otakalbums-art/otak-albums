@@ -14,14 +14,13 @@ export type GalleryRow = {
 };
 
 /**
- * Дані галереї батьків для /api/photos і /api/photos/version.
- * version — «відбиток» усього, що видно в галереї (фото, їх файли й
- * категорії, обране учня, перемикачі адміна, згода): галерея раз на кілька
- * секунд питає лише його (кілька байтів), а повний список зі ~сотнями
- * підписаних посилань тягне тільки коли відбиток змінився. Так трафік через
- * Vercel (ліміт Fast Origin Transfer) не росте від відкритих галерей.
+ * Стан галереї без самих фото: учень, перемикачі адміна, категорії, його
+ * обране й коментарі, та version — «відбиток» усього, що видно в галереї.
+ * Чи змінились фото класу, каже лічильник gallery_revisions
+ * (0025_gallery_revisions.sql, тригери на photos), тож тисячі рядків photos
+ * тут не читаються: /api/photos/version опитують раз на кілька секунд.
  */
-export async function loadGallery(sessionToken: string) {
+export async function loadGalleryState(sessionToken: string) {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
@@ -39,18 +38,71 @@ export async function loadGallery(sessionToken: string) {
   // Коментарі до фото — як і решта змін батьків, лише поки адмін не закрив редагування.
   const commentsEnabled = studentClass?.parent_editing_enabled !== false;
 
+  const [categories, revision, favorites, comments] = await Promise.all([
+    loadPhotoCategories(supabase),
+    supabase.from("gallery_revisions").select("rev").eq("class_id", student.class_id).maybeSingle(),
+    fetchAllRows<{ photo_id: string }>((from, to) =>
+      supabase.from("favorites").select("photo_id").eq("student_id", student.id).order("photo_id").range(from, to)
+    ),
+    fetchAllRows<{ photo_id: string; comment: string }>((from, to) =>
+      supabase.from("photo_comments").select("photo_id, comment").eq("student_id", student.id).order("photo_id").range(from, to)
+    ),
+  ]);
+  // Помилка, а не «нічого немає»: інакше відбиток хибно змінився б і галерея тягнула б увесь список.
+  if (revision.error) throw new Error(revision.error.message);
+
+  const hash = createHash("sha1");
+  hash.update(
+    JSON.stringify([
+      galleryEnabled,
+      downloadEnabled,
+      faceConsent,
+      commentsEnabled,
+      classInfo.name,
+      classInfo.schoolName,
+      student.class_id,
+      revision.data?.rev ?? 0,
+      categories.map((c) => [c.key, c.label, c.hidden_from_parents]),
+      favorites.map((f) => f.photo_id),
+      comments.map((c) => [c.photo_id, c.comment]),
+    ])
+  );
+
+  return {
+    supabase,
+    studentId: student.id as string,
+    classId: student.class_id as string,
+    classInfo,
+    galleryEnabled,
+    downloadEnabled,
+    faceConsent,
+    commentsEnabled,
+    categories,
+    favoriteIds: new Set(favorites.map((f) => f.photo_id)),
+    commentByPhoto: new Map(comments.map((c) => [c.photo_id, c.comment])),
+    version: hash.digest("hex").slice(0, 16),
+  };
+}
+
+/**
+ * Повні дані галереї для /api/photos. Відбиток береться ДО читання фото: якщо
+ * фото додасться під час запиту, наступна перевірка це побачить.
+ */
+export async function loadGallery(sessionToken: string) {
+  const state = await loadGalleryState(sessionToken);
+  if (!state) return null;
+  const { supabase, classId, categories, favoriteIds, commentByPhoto } = state;
+
   let rows: GalleryRow[] = [];
-  let categories: Awaited<ReturnType<typeof loadPhotoCategories>> = [];
   // Перегляд закрито — фото й «Обране» лише приховуємо, у базі все лишається.
-  if (galleryEnabled) {
-    categories = await loadPhotoCategories(supabase);
+  if (state.galleryEnabled) {
     const hidden = categories.filter((c) => c.hidden_from_parents).map((c) => c.key);
     // Сторінками: Supabase віддає максимум 1000 рядків за запит.
     const photos = await fetchAllRows<any>((from, to) => {
       let q = supabase
         .from("photos")
-        .select("id, filename, storage_path, category, favorites(student_id), photo_comments(student_id, comment)")
-        .eq("class_id", student.class_id)
+        .select("id, filename, storage_path, category")
+        .eq("class_id", classId)
         .eq("file_type", "jpeg");
       if (hidden.length) q = q.not("category", "in", inList(hidden));
       return q.order("uploaded_at", { ascending: false }).order("id").range(from, to);
@@ -60,28 +112,9 @@ export async function loadGallery(sessionToken: string) {
       filename: p.filename,
       storage_path: p.storage_path,
       category: p.category,
-      is_favorite: !!p.favorites?.some((f: any) => f.student_id === student.id),
-      comment: p.photo_comments?.find((c: any) => c.student_id === student.id)?.comment ?? null,
+      is_favorite: favoriteIds.has(p.id),
+      comment: commentByPhoto.get(p.id) ?? null,
     }));
   }
-
-  const hash = createHash("sha1");
-  hash.update(`${galleryEnabled}|${downloadEnabled}|${faceConsent}|${commentsEnabled}|${classInfo.name}|${classInfo.schoolName}\n`);
-  for (const c of categories) hash.update(`c|${c.key}|${c.label}|${c.hidden_from_parents}\n`);
-  for (const r of [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    hash.update(`${r.id}|${r.storage_path}|${r.category}|${r.is_favorite ? 1 : 0}|${r.comment ?? ""}\n`);
-  }
-
-  return {
-    supabase,
-    studentId: student.id as string,
-    classInfo,
-    galleryEnabled,
-    downloadEnabled,
-    faceConsent,
-    commentsEnabled,
-    categories,
-    rows,
-    version: hash.digest("hex").slice(0, 16),
-  };
+  return { ...state, rows };
 }

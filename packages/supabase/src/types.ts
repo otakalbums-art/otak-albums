@@ -128,6 +128,12 @@ export type Database = {
         Update: { path?: string; created_at?: string };
         Relationships: [];
       };
+      gallery_revisions: {
+        Row: { class_id: string; rev: number };
+        Insert: { class_id: string; rev?: number };
+        Update: { class_id?: string; rev?: number };
+        Relationships: [];
+      };
       photo_comments: {
         Row: { id: string; student_id: string; photo_id: string; comment: string; created_at: string; updated_at: string };
         Insert: { id?: string; student_id: string; photo_id: string; comment: string; created_at?: string; updated_at?: string };
