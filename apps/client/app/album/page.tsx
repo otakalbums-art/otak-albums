@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Card, Button } from "@otak/ui";
 import { PhotoPicker } from "./photo-picker";
+import { Questionnaire } from "./questionnaire";
 import { redirectToLogin } from "@/lib/session-redirect";
 import { Check, CheckCircle2, EyeOff, Heart, Lock } from "lucide-react";
 
@@ -172,11 +173,14 @@ export default function AlbumPage() {
 
   if (slots.length === 0) {
     return (
-      <Card menu={false}>
-        <p className="text-sm text-ink-soft">
-          Для типу альбому твого класу ще не налаштовано жодного фото-слота — звернися до фотографа.
-        </p>
-      </Card>
+      <div>
+        <Card menu={false}>
+          <p className="text-sm text-ink-soft">
+            Для типу альбому твого класу ще не налаштовано жодного фото-слота — звернися до фотографа.
+          </p>
+        </Card>
+        <Questionnaire />
+      </div>
     );
   }
 
@@ -325,6 +329,8 @@ export default function AlbumPage() {
           onClose={() => setPickerSlot(null)}
         />
       )}
+
+      <Questionnaire />
 
       {textSlots && textSlots.length > 0 && (
         <Card title={null} menu={false} className="mt-6">

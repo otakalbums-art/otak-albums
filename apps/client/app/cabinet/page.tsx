@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Button, Card, DualScroll } from "@otak/ui";
+import { useEffect, useState } from "react";
+import { Card, DualScroll } from "@otak/ui";
 import { GroupList, extraLabel } from "./group-list";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classChannel, groupForTime, groupSlots, type Question, type TimeGroup } from "@otak/supabase/cabinet";
-import { CalendarDays, CalendarX, Check, Clock, Images, Loader2, Lock, ShoppingBag, Users } from "lucide-react";
+import { CalendarDays, CalendarX, ClipboardList, Clock, Images, Loader2, Lock, ShoppingBag, Users } from "lucide-react";
 import { redirectToLogin } from "@/lib/session-redirect";
 
 type Row = {
@@ -50,21 +50,13 @@ function formatDate(iso: string) {
 
 export default function CabinetPage() {
   const [data, setData] = useState<CabinetData | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [timeBusy, setTimeBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const dirtyRef = useRef(false);
-  dirtyRef.current = dirty;
 
   async function load() {
     const res = await fetch("/api/cabinet", { cache: "no-store" });
     if (res.status === 401) return redirectToLogin();
-    const next: CabinetData = await res.json();
-    setData(next);
-    // Чужі зміни не перетирають те, що людина саме зараз друкує.
-    if (!dirtyRef.current) setDrafts(next.rows.find((r) => r.id === next.meId)?.answers ?? {});
+    setData(await res.json());
   }
 
   useEffect(() => {
@@ -111,23 +103,6 @@ export default function CabinetPage() {
     setTimeBusy(null);
     if (err) setError(err);
     await load();
-  }
-
-  async function saveAnswers(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setSaveState("saving");
-    const err = await put({ answers: drafts });
-    if (err) {
-      setError(err);
-      setSaveState("idle");
-      return;
-    }
-    setDirty(false);
-    dirtyRef.current = false;
-    setSaveState("saved");
-    await load();
-    setTimeout(() => setSaveState("idle"), 2000);
   }
 
   return (
@@ -233,38 +208,18 @@ export default function CabinetPage() {
             </div>
           )}
 
-          {/* Анкета */}
+          {/* Анкета заповнюється на «Сформувати альбом» — тут лише посилання і скільки вже є */}
           {data.questions.length > 0 && (
-            <form onSubmit={saveAnswers} className="flex flex-col gap-3">
-              {data.questions.map((q) => (
-                <label key={q.key} className="block">
-                  <span className="mb-1 block text-[12px] font-semibold text-ink-soft">{q.label}</span>
-                  <textarea
-                    value={drafts[q.key] ?? ""}
-                    disabled={!canEdit}
-                    onChange={(e) => {
-                      setDrafts((prev) => ({ ...prev, [q.key]: e.target.value }));
-                      setDirty(true);
-                    }}
-                    rows={2}
-                    className="w-full rounded-[9px] border border-line bg-page px-3 py-2 text-[14px] outline-none focus:border-purple focus:bg-white disabled:opacity-70"
-                  />
-                </label>
-              ))}
-              {canEdit && (
-                <Button type="submit" disabled={saveState === "saving" || !dirty} className="sm:w-auto">
-                  {saveState === "saving" ? (
-                    "Зберігаємо…"
-                  ) : saveState === "saved" ? (
-                    <>
-                      <Check className="h-4 w-4" /> Збережено
-                    </>
-                  ) : (
-                    "Зберегти"
-                  )}
-                </Button>
-              )}
-            </form>
+            <a
+              href="/album#anketa"
+              className="flex items-center gap-2 rounded-[10px] bg-purple-pale px-3 py-2.5 text-[13px] font-semibold text-purple-deep hover:brightness-95"
+            >
+              <ClipboardList className="h-4 w-4 flex-shrink-0" />
+              <span className="flex-1">{canEdit ? "Заповнити анкету" : "Переглянути анкету"}</span>
+              <span className="text-[11.5px] font-normal">
+                {data.questions.filter((q) => me.answers[q.key]?.trim()).length} з {data.questions.length}
+              </span>
+            </a>
           )}
 
           {me.extras.length > 0 && (

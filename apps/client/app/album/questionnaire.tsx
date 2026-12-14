@@ -1,0 +1,112 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Button, Card } from "@otak/ui";
+import { Check, Lock } from "lucide-react";
+import type { Question } from "@otak/supabase/cabinet";
+import { redirectToLogin } from "@/lib/session-redirect";
+
+/**
+ * Анкета дитини («Моя мрія», «Ким хочу стати»…) — питання класу з адмінки.
+ * Раніше була в кабінеті; там лишилось посилання сюди (/album#anketa).
+ */
+export function Questionnaire() {
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [canEdit, setCanEdit] = useState(true);
+  const [dirty, setDirty] = useState(false);
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/api/questionnaire", { cache: "no-store" })
+      .then(async (r) => {
+        if (r.status === 401) return redirectToLogin();
+        if (!r.ok) throw new Error();
+        const data = await r.json();
+        setQuestions(data.questions ?? []);
+        setDrafts(data.answers ?? {});
+        setCanEdit(data.editingEnabled !== false);
+      })
+      .catch(() => setLoadFailed(true));
+  }, []);
+
+  // Анкета з'являється після завантаження, тож до #anketa прокручуємо самі.
+  useEffect(() => {
+    if (questions.length && window.location.hash === "#anketa") anchor.current?.scrollIntoView({ behavior: "smooth" });
+  }, [questions.length]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setState("saving");
+    const sent = drafts;
+    try {
+      const res = await fetch("/api/cabinet", { method: "PUT", body: JSON.stringify({ answers: sent }) });
+      if (res.status === 401) return redirectToLogin();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error);
+      }
+      setState("saved");
+      setDirty(false);
+    } catch (err) {
+      setError((err instanceof Error && err.message) || "Не вдалося зберегти. Спробуйте ще раз.");
+      setState("idle");
+    }
+  }
+
+  if (loadFailed) {
+    return <p className="mt-6 text-[12.5px] text-warn">Не вдалося завантажити анкету — оновіть сторінку.</p>;
+  }
+  if (!questions.length) return null;
+
+  return (
+    <div id="anketa" ref={anchor} className="mt-6 scroll-mt-4">
+      <Card title="Анкета" menu={false}>
+        <p className="mb-4 text-[12.5px] text-ink-soft">Ці відповіді підуть на сторінку дитини в альбомі.</p>
+        {!canEdit && (
+          <p className="mb-4 flex items-start gap-2 rounded-[10px] bg-purple-pale p-3 text-xs text-purple-deep">
+            <Lock className="mt-px h-3.5 w-3.5 flex-shrink-0" />
+            Редагування закрите. Якщо щось треба виправити, напишіть фотографу.
+          </p>
+        )}
+        <form onSubmit={save} className="flex flex-col gap-3">
+          {questions.map((q) => (
+            <label key={q.key} className="block">
+              <span className="mb-1 block text-[12px] font-semibold text-ink-soft">{q.label}</span>
+              <textarea
+                value={drafts[q.key] ?? ""}
+                disabled={!canEdit || state === "saving"}
+                onChange={(e) => {
+                  setDrafts((prev) => ({ ...prev, [q.key]: e.target.value }));
+                  setDirty(true);
+                  setState("idle");
+                }}
+                rows={2}
+                maxLength={1000}
+                className="w-full rounded-[9px] border border-line bg-page px-3 py-2 text-[14px] outline-none focus:border-purple focus:bg-white disabled:opacity-70"
+              />
+            </label>
+          ))}
+          {error && <p className="text-[12.5px] font-semibold text-warn">{error}</p>}
+          {canEdit && (
+            <Button type="submit" disabled={state === "saving" || !dirty} className="sm:w-auto">
+              {state === "saving" ? (
+                "Зберігаємо…"
+              ) : state === "saved" ? (
+                <>
+                  <Check className="h-4 w-4" /> Збережено
+                </>
+              ) : (
+                "Зберегти анкету"
+              )}
+            </Button>
+          )}
+        </form>
+      </Card>
+    </div>
+  );
+}
