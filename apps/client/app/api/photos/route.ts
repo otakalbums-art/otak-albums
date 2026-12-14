@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
   const g = await loadGallery(sessionToken);
   if (!g) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
-  const { supabase, classInfo, galleryEnabled, downloadEnabled, faceConsent, commentsEnabled, categories, rows, version } = g;
+  const { supabase, classInfo, galleryEnabled, downloadEnabled, faceConsent, commentsEnabled, categories, rows, version, findLabel } = g;
 
   if (!galleryEnabled) {
     return NextResponse.json({ photos: [], class: classInfo, galleryEnabled, downloadEnabled, faceConsent, version });
@@ -66,6 +66,7 @@ export async function GET(req: Request) {
     photos: mapped,
     categories: galleryCategories,
     class: classInfo,
+    findLabel,
     galleryEnabled,
     downloadEnabled,
     // Згода батьків на пошук дитини за обличчям (0019_faces.sql).

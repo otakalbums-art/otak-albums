@@ -64,6 +64,8 @@ export default function GalleryPage() {
   const [classInfo, setClassInfo] = useState<{ name: string; schoolName: string; senior?: boolean } | null>(null);
   // 9–11 клас: кабінетом користується сам учень — «мої фото», а не «моя дитина».
   const senior = classInfo?.senior === true;
+  // Назва кнопки пошуку за обличчям — з адмінки («Кнопки навігації»).
+  const [findLabel, setFindLabel] = useState("");
   const [filter, setFilter] = useState<"all" | "favorites">("all");
   const [isLive, setIsLive] = useState(false);
   const [openPhotoId, setOpenPhotoId] = useState<string | null>(null);
@@ -119,6 +121,7 @@ export default function GalleryPage() {
           });
         });
         if (data.class) setClassInfo(data.class);
+        if (data.findLabel) setFindLabel(data.findLabel);
         setFaceConsent(!!data.faceConsent);
         setCommentsEnabled(data.commentsEnabled !== false);
         setCategories(data.categories ?? []);
@@ -482,6 +485,7 @@ export default function GalleryPage() {
                 photoId={p.id}
                 imageUrl={p.previewUrl ?? p.thumbnailUrl}
                 senior={senior}
+                label={findLabel}
                 consent={faceConsent}
                 onConsentGiven={() => setFaceConsent(true)}
                 onResult={(ids) => {

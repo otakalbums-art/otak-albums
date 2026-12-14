@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loadVariants, selectionLock, slotCount } from "@otak/supabase/album-variants";
 import { isSeniorClass } from "@otak/supabase/cabinet";
 import { slotCategories } from "@/lib/slot-categories";
+import { loadNavLabel } from "@otak/supabase/nav-labels";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { signPhotoUrls } from "@otak/supabase/photo-variants";
@@ -140,6 +141,7 @@ export async function GET() {
     // Завантаження вимкнено адміном — без перегляду на весь екран, як у галереї.
     downloadEnabled: klass?.parent_download_enabled !== false,
     senior: isSeniorClass(klass?.kind, klass?.name),
+    findLabel: await loadNavLabel(supabase, "findChild", isSeniorClass(klass?.kind, klass?.name)),
     childPhotosEnabled: klass?.parent_child_photos_enabled !== false,
     ...variantInfo,
   });

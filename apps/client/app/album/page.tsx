@@ -44,7 +44,7 @@ export default function AlbumPage() {
   const [askConfirm, setAskConfirm] = useState(false);
   const [blankAnswers, setBlankAnswers] = useState(0);
   // Перемикачі адміна: перегляд фото (приховує й вибрані) і редагування (замикає вибір).
-  const [access, setAccess] = useState({ gallery: true, editing: true, fullscreen: true, childPhotos: false, senior: false });
+  const [access, setAccess] = useState({ gallery: true, editing: true, fullscreen: true, childPhotos: false, senior: false, findLabel: "" });
   // Знайдені фото дитини — раз на відкриття сторінки, спільні для всіх місць альбому.
   const [childIds, setChildIds] = useState<string[] | null>(null);
   const [pickerSlot, setPickerSlot] = useState<Slot | null>(null);
@@ -85,6 +85,7 @@ export default function AlbumPage() {
           fullscreen: data.downloadEnabled !== false,
           childPhotos: data.childPhotosEnabled === true,
           senior: data.senior === true,
+          findLabel: data.findLabel ?? "",
         });
         setVariants(data.variants ?? []);
         setVariantId(data.variantId ?? null);
@@ -452,6 +453,7 @@ export default function AlbumPage() {
           allPhotos={allPhotos}
           fullscreenEnabled={access.fullscreen}
           senior={access.senior}
+          findLabel={access.findLabel || (access.senior ? "Знайти мої фото" : "Знайти мою дитину")}
           childPhotosEnabled={access.childPhotos}
           childIds={childIds}
           onChildIds={setChildIds}

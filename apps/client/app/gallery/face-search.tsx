@@ -26,6 +26,7 @@ export function FaceSearchButton({
   photoId,
   imageUrl,
   senior,
+  label,
   consent,
   onConsentGiven,
   onResult,
@@ -34,6 +35,8 @@ export function FaceSearchButton({
   imageUrl?: string;
   /** 9–11 клас: звертаємось до самого учня, а не до батьків. */
   senior: boolean;
+  /** Назва кнопки — з адмінки («Кнопки навігації»). */
+  label: string;
   consent: boolean;
   onConsentGiven: () => void;
   onResult: (ids: string[]) => void;
@@ -104,7 +107,7 @@ export function FaceSearchButton({
         className="inline-flex items-center gap-1.5 text-sm font-bold text-white/80 hover:text-white disabled:opacity-60"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanFace className="h-4 w-4" />}
-        {senior ? "Знайти мої фото" : "Знайти мою дитину"}
+        {label || (senior ? "Знайти мої фото" : "Знайти мою дитину")}
       </button>
 
       {note && (

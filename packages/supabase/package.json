@@ -14,6 +14,7 @@
     "./paginate": "./src/paginate.ts",
     "./faces": "./src/faces.ts",
     "./b2": "./src/b2.ts",
+    "./nav-labels": "./src/nav-labels.ts",
     "./album-variants": "./src/album-variants.ts"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { selectionLock } from "@otak/supabase/album-variants";
+import { loadNavLabel } from "@otak/supabase/nav-labels";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { inList, loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { isSeniorClass } from "@otak/supabase/cabinet";
@@ -96,6 +97,8 @@ export async function loadGallery(sessionToken: string) {
   if (!state) return null;
   const { supabase, classId, categories, favoriteIds, commentByPhoto } = state;
 
+  // Назву кнопки читаємо лише тут, а не в частій перевірці версії.
+  const findLabel = await loadNavLabel(supabase, "findChild", state.classInfo.senior);
   let rows: GalleryRow[] = [];
   // Перегляд закрито — фото й «Обране» лише приховуємо, у базі все лишається.
   if (state.galleryEnabled) {
@@ -119,5 +122,5 @@ export async function loadGallery(sessionToken: string) {
       comment: commentByPhoto.get(p.id) ?? null,
     }));
   }
-  return { ...state, rows };
+  return { ...state, findLabel, rows };
 }

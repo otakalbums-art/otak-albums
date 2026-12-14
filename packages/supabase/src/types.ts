@@ -462,18 +462,21 @@ export type Database = {
           mom_links_globally_disabled: boolean;
           updated_at: string;
           push_mom_link_checks_enabled: boolean;
+          nav_labels: unknown;
         };
         Insert: {
           id?: boolean;
           mom_links_globally_disabled?: boolean;
           updated_at?: string;
           push_mom_link_checks_enabled?: boolean;
+          nav_labels?: unknown;
         };
         Update: {
           id?: boolean;
           mom_links_globally_disabled?: boolean;
           updated_at?: string;
           push_mom_link_checks_enabled?: boolean;
+          nav_labels?: unknown;
         };
         Relationships: [];
       };
