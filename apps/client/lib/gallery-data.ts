@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { inList, loadPhotoCategories } from "@otak/supabase/photo-categories";
+import { isSeniorClass } from "@otak/supabase/cabinet";
 import { fetchAllRows } from "@otak/supabase/paginate";
 
 export type GalleryRow = {
@@ -24,13 +25,13 @@ export async function loadGalleryState(sessionToken: string) {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, face_search_consent_at, classes(name, parent_gallery_enabled, parent_download_enabled, parent_editing_enabled, schools(name))")
+    .select("id, class_id, face_search_consent_at, classes(name, kind, parent_gallery_enabled, parent_download_enabled, parent_editing_enabled, schools(name))")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return null;
 
   const studentClass = (student as any).classes;
-  const classInfo = { name: studentClass?.name ?? "", schoolName: studentClass?.schools?.name ?? "" };
+  const classInfo = { name: studentClass?.name ?? "", schoolName: studentClass?.schools?.name ?? "", senior: isSeniorClass(studentClass?.kind, studentClass?.name) };
   // Перемикачі адміна для класу (supabase/migrations/0017_parent_access_flags.sql).
   const galleryEnabled = studentClass?.parent_gallery_enabled !== false;
   const downloadEnabled = galleryEnabled && studentClass?.parent_download_enabled !== false;

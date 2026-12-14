@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { parseQuestions } from "@otak/supabase/cabinet";
+import { isSeniorClass, parseQuestions } from "@otak/supabase/cabinet";
 
 /**
  * GET /api/questionnaire — анкета класу й відповіді ЛИШЕ цієї дитини (для
@@ -13,7 +13,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, classes(status, questions, parent_editing_enabled)")
+    .select("id, classes(name, kind, status, questions, parent_editing_enabled)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -29,6 +29,7 @@ export async function GET() {
   return NextResponse.json({
     questions: parseQuestions(klass.questions),
     answers: Object.fromEntries((rows ?? []).map((r) => [r.question_key, r.answer])),
+    senior: isSeniorClass(klass.kind, klass.name),
     editingEnabled: klass.parent_editing_enabled !== false,
   });
 }

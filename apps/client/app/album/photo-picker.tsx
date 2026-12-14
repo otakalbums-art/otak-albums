@@ -23,6 +23,7 @@ export function PhotoPicker({
   favorites,
   allPhotos,
   fullscreenEnabled,
+  senior,
   childPhotosEnabled,
   childIds,
   onChildIds,
@@ -38,6 +39,8 @@ export function PhotoPicker({
   allPhotos: Photo[] | null;
   /** Чи можна відкрити фото на весь екран (адмін міг вимкнути разом із завантаженням). */
   fullscreenEnabled: boolean;
+  /** 9–11 клас: «мої фото» замість «фото моєї дитини». */
+  senior: boolean;
   /** Вкладка «Фото моєї дитини» — адмін вимикає її для класу (0026). */
   childPhotosEnabled: boolean;
   /** Знайдені фото дитини; null — ще не шукали. */
@@ -106,7 +109,11 @@ export function PhotoPicker({
     else if (data.status === "choose") setOptions(data.options);
     else
       setChildNote(
-        fullscreenEnabled
+        senior
+          ? fullscreenEnabled
+            ? "Спершу покажіть, хто ви: у вкладці «Усі фото» відкрийте будь-яке своє фото на весь екран і натисніть «Знайти мої фото»."
+            : "Спершу позначте сердечком у галереї або оберіть в «Усі фото» хоча б одне своє фото й поверніться сюди."
+          : fullscreenEnabled
           ? "Спершу покажіть, хто ваша дитина: у вкладці «Усі фото» відкрийте будь-яке її фото на весь екран і натисніть «Знайти мою дитину»."
           : "Спершу позначте сердечком у галереї або оберіть в «Усі фото» хоча б одне фото вашої дитини й поверніться сюди.",
       );
@@ -220,7 +227,7 @@ export function PhotoPicker({
                   tab === "child" ? "bg-purple-pale text-purple-deep" : "text-ink-soft"
                 }`}
               >
-                <ScanFace className="h-3.5 w-3.5" /> Фото моєї дитини{childPhotos ? ` (${childPhotos.length})` : ""}
+                <ScanFace className="h-3.5 w-3.5" /> {senior ? "Мої фото" : "Фото моєї дитини"}{childPhotos ? ` (${childPhotos.length})` : ""}
               </button>
             )}
             <button
@@ -238,17 +245,24 @@ export function PhotoPicker({
               <p className="mb-2 text-[11px] text-ink-soft">
                 Знайдено автоматично за обличчям — інколи може показати зайве фото або пропустити потрібне.
                 {fullscreenEnabled &&
-                  " Якщо це не ваша дитина, відкрийте її фото на весь екран у «Усі фото» й натисніть «Знайти мою дитину»."}
+                  (senior
+                    ? " Якщо це не ви, відкрийте своє фото на весь екран у «Усі фото» й натисніть «Знайти мої фото»."
+                    : " Якщо це не ваша дитина, відкрийте її фото на весь екран у «Усі фото» й натисніть «Знайти мою дитину».")}
               </p>
             )}
             {tab === "child" && !childIds ? (
               childBusy ? (
                 <p className="flex items-center gap-2 text-sm text-ink-soft">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Шукаємо фото вашої дитини…
+                  <Loader2 className="h-4 w-4 animate-spin" /> {senior ? "Шукаємо ваші фото…" : "Шукаємо фото вашої дитини…"}
                 </p>
               ) : (
                 <div className="text-sm text-ink-soft">
-                  <p>{childNote ?? "Покажемо всі фото вашої дитини, знайдені за обличчям."}</p>
+                  <p>
+                    {childNote ??
+                      (senior
+                        ? "Покажемо всі ваші фото, знайдені за обличчям."
+                        : "Покажемо всі фото вашої дитини, знайдені за обличчям.")}
+                  </p>
                   <Button size="sm" className="mt-3 w-auto" onClick={findChild}>
                     {childNote ? "Спробувати ще раз" : "Знайти фото"}
                   </Button>
@@ -351,6 +365,7 @@ export function PhotoPicker({
                   <FaceSearchButton
                     key={p.id}
                     photoId={p.id}
+                    senior={senior}
                     imageUrl={p.previewUrl ?? p.thumbnailUrl}
                     // Згоду перевіряє сервер: якщо її ще немає, він відповість needConsent.
                     consent
@@ -367,10 +382,10 @@ export function PhotoPicker({
           )}
         />
       )}
-      {askConsent && <ConsentModal busy={childBusy} onAgree={agree} onClose={() => setAskConsent(false)} />}
+      {askConsent && <ConsentModal senior={senior} busy={childBusy} onAgree={agree} onClose={() => setAskConsent(false)} />}
       {options && (
         <FacePickerModal
-          title="Хто з них ваша дитина?"
+          title={senior ? "Хто з них ви?" : "Хто з них ваша дитина?"}
           busy={childBusy}
           faces={options.map((o) => ({
             key: `${o.photoId}-${o.faceIndex}`,

@@ -143,3 +143,13 @@ export function groupForTime(groups: TimeGroup[], time: string | null): TimeGrou
   const t = toMinutes(time);
   return groups.find((g) => t >= toMinutes(g.start) && t < toMinutes(g.end)) ?? null;
 }
+
+/**
+ * Старші класи (9–11) користуються кабінетом самі, тож тексти звертаються до
+ * учня («мої фото»), а не до батьків («моя дитина»). Номер класу — з назви: «9-В», «11 А».
+ */
+export function isSeniorClass(kind: string | null | undefined, name: string | null | undefined) {
+  if (kind === "kindergarten") return false;
+  const grade = Number(/^\s*(\d+)/.exec(name ?? "")?.[1]);
+  return grade >= 9 && grade <= 11;
+}

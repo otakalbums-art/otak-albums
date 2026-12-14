@@ -14,6 +14,7 @@ export function Questionnaire() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [canEdit, setCanEdit] = useState(true);
+  const [senior, setSenior] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +29,7 @@ export function Questionnaire() {
         const data = await r.json();
         setQuestions(data.questions ?? []);
         setDrafts(data.answers ?? {});
+        setSenior(data.senior === true);
         setCanEdit(data.editingEnabled !== false);
       })
       .catch(() => setLoadFailed(true));
@@ -66,7 +68,9 @@ export function Questionnaire() {
   return (
     <div id="anketa" ref={anchor} className="mt-6 scroll-mt-4">
       <Card title="Анкета" menu={false}>
-        <p className="mb-4 text-[12.5px] text-ink-soft">Ці відповіді підуть на сторінку дитини в альбомі.</p>
+        <p className="mb-4 text-[12.5px] text-ink-soft">
+          Ці відповіді підуть на {senior ? "вашу сторінку" : "сторінку дитини"} в альбомі.
+        </p>
         {!canEdit && (
           <p className="mb-4 flex items-start gap-2 rounded-[10px] bg-purple-pale p-3 text-xs text-purple-deep">
             <Lock className="mt-px h-3.5 w-3.5 flex-shrink-0" />

@@ -11,6 +11,8 @@ type Upsell = {
   currentVariantId: string | null;
   editingEnabled: boolean;
   studentId?: string;
+  /** 9–11 клас: звертаємось до самого учня. */
+  senior?: boolean;
 };
 
 const MAX_POPUP_OPENS = 3;
@@ -124,7 +126,7 @@ export function UpsellLayer() {
           <Sparkles className="h-4 w-4 flex-shrink-0 text-[#FFD66B]" />
           <div className="min-w-0 flex-1 text-[12.5px] leading-snug">
             <span className="font-bold">{first.name}</span>
-            <span className="opacity-85"> — більше фото вашої дитини в альбомі, лише +{first.price} ₴</span>
+            <span className="opacity-85"> — {data.senior ? "більше ваших фото" : "більше фото вашої дитини"} в альбомі, лише +{first.price} ₴</span>
           </div>
           <button
             onClick={() => setPopup(true)}

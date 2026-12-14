@@ -25,12 +25,15 @@ function Portal({ children }: { children: ReactNode }) {
 export function FaceSearchButton({
   photoId,
   imageUrl,
+  senior,
   consent,
   onConsentGiven,
   onResult,
 }: {
   photoId: string;
   imageUrl?: string;
+  /** 9–11 клас: звертаємось до самого учня, а не до батьків. */
+  senior: boolean;
   consent: boolean;
   onConsentGiven: () => void;
   onResult: (ids: string[]) => void;
@@ -66,7 +69,9 @@ export function FaceSearchButton({
     if (!data.analyzed) return setNote("Це фото ще обробляється — спробуйте за кілька хвилин.");
     const faces: Face[] = data.faces ?? [];
     if (!faces.length)
-      return setNote("На цьому фото не знайдено облич — відкрийте фото, де обличчя дитини добре видно.");
+      return setNote(
+        `На цьому фото не знайдено облич — відкрийте фото, де ${senior ? "ваше обличчя" : "обличчя дитини"} добре видно.`
+      );
     if (faces.length === 1) return search(faces[0].face_index);
     setPicker(faces);
   }
@@ -99,7 +104,7 @@ export function FaceSearchButton({
         className="inline-flex items-center gap-1.5 text-sm font-bold text-white/80 hover:text-white disabled:opacity-60"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanFace className="h-4 w-4" />}
-        Знайти мою дитину
+        {senior ? "Знайти мої фото" : "Знайти мою дитину"}
       </button>
 
       {note && (
@@ -111,14 +116,14 @@ export function FaceSearchButton({
       {picker && (
         <FacePickerModal
           faces={picker.map((f) => ({ key: String(f.face_index), imageUrl, box: f.box }))}
-          title="Хто ваша дитина на цьому фото?"
+          title={senior ? "Хто ви на цьому фото?" : "Хто ваша дитина на цьому фото?"}
           busy={busy}
           onPick={(i) => search(picker[i].face_index)}
           onClose={() => setPicker(null)}
         />
       )}
 
-      {askConsentFor !== null && <ConsentModal busy={busy} onAgree={agree} onClose={() => setAskConsentFor(null)} />}
+      {askConsentFor !== null && <ConsentModal senior={senior} busy={busy} onAgree={agree} onClose={() => setAskConsentFor(null)} />}
     </>
   );
 }
@@ -168,18 +173,30 @@ export function FacePickerModal({
   );
 }
 
-/** Згода батьків на обробку обличчя (зберігає /api/faces/consent). */
-export function ConsentModal({ busy, onAgree, onClose }: { busy: boolean; onAgree: () => void; onClose: () => void }) {
+/** Згода батьків (у 9–11 класах — учня) на обробку обличчя (зберігає /api/faces/consent). */
+export function ConsentModal({
+  senior,
+  busy,
+  onAgree,
+  onClose,
+}: {
+  senior: boolean;
+  busy: boolean;
+  onAgree: () => void;
+  onClose: () => void;
+}) {
   return (
     <Portal>
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
         <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto whitespace-normal rounded-2xl bg-card p-5 shadow-card">
           <h3 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold">
-            <ScanFace className="h-5 w-5 text-purple" /> Пошук дитини за обличчям
+            <ScanFace className="h-5 w-5 text-purple" /> {senior ? "Пошук ваших фото за обличчям" : "Пошук дитини за обличчям"}
           </h3>
           <div className="space-y-2 text-[13px] text-ink-soft">
             <p>
-              Щоб показати всі фото вашої дитини, система порівнює її обличчя з обличчями на інших фото цієї зйомки.
+              {senior
+                ? "Щоб показати всі ваші фото, система порівнює ваше обличчя з обличчями на інших фото цієї зйомки."
+                : "Щоб показати всі фото вашої дитини, система порівнює її обличчя з обличчями на інших фото цієї зйомки."}
             </p>
             <ul className="ml-4 list-disc space-y-1">
               <li>Обробка відбувається на серверах Otak Albums і нікому не передається.</li>
@@ -190,7 +207,9 @@ export function ConsentModal({ busy, onAgree, onClose }: { busy: boolean; onAgre
           </div>
           <label className="mt-4 flex items-start gap-2 rounded-[10px] bg-purple-pale p-3 text-[13px] font-semibold text-purple-deep">
             <ScanFace className="mt-px h-4 w-4 flex-shrink-0" />
-            Дозволяю обробку обличчя моєї дитини для пошуку її фото
+            {senior
+              ? "Дозволяю обробку мого обличчя для пошуку моїх фото"
+              : "Дозволяю обробку обличчя моєї дитини для пошуку її фото"}
           </label>
           <div className="mt-4 flex justify-end gap-2">
             <button

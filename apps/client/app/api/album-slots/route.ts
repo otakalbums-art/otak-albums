@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { loadVariants, slotCount } from "@otak/supabase/album-variants";
+import { isSeniorClass } from "@otak/supabase/cabinet";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { signPhotoUrls } from "@otak/supabase/photo-variants";
@@ -20,7 +21,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, selection_confirmed_at, album_variant_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, album_types(price, base_description))")
+    .select("id, class_id, selection_confirmed_at, album_variant_id, classes(name, kind, album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, album_types(price, base_description))")
     .eq("session_token", sessionToken)
     .single();
 
@@ -126,6 +127,7 @@ export async function GET() {
     editingEnabled,
     // Завантаження вимкнено адміном — без перегляду на весь екран, як у галереї.
     downloadEnabled: klass?.parent_download_enabled !== false,
+    senior: isSeniorClass(klass?.kind, klass?.name),
     childPhotosEnabled: klass?.parent_child_photos_enabled !== false,
     ...variantInfo,
   });

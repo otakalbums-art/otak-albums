@@ -60,7 +60,9 @@ function uniqueNames(names: string[]) {
  */
 export default function GalleryPage() {
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [classInfo, setClassInfo] = useState<{ name: string; schoolName: string } | null>(null);
+  const [classInfo, setClassInfo] = useState<{ name: string; schoolName: string; senior?: boolean } | null>(null);
+  // 9–11 клас: кабінетом користується сам учень — «мої фото», а не «моя дитина».
+  const senior = classInfo?.senior === true;
   const [filter, setFilter] = useState<"all" | "favorites">("all");
   const [isLive, setIsLive] = useState(false);
   const [openPhotoId, setOpenPhotoId] = useState<string | null>(null);
@@ -161,7 +163,7 @@ export default function GalleryPage() {
   const visible = childIds ? byFilter.filter((p) => childIds.has(p.id)) : byFilter;
 
   async function revokeFaceConsent() {
-    if (!confirm("Відкликати згоду на пошук дитини за обличчям?")) return;
+    if (!confirm(`Відкликати згоду на пошук ${senior ? "ваших фото" : "дитини"} за обличчям?`)) return;
     await fetch("/api/faces/consent", { method: "DELETE" });
     setFaceConsent(false);
     setChildIds(null);
@@ -351,7 +353,7 @@ export default function GalleryPage() {
       {childIds && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[10px] border border-purple-soft bg-purple-pale px-3 py-2 text-[13px]">
           <ScanFace className="h-4 w-4 text-purple" />
-          <b className="text-purple-deep">Фото вашої дитини: {visible.length}</b>
+          <b className="text-purple-deep">{senior ? "Ваші фото" : "Фото вашої дитини"}: {visible.length}</b>
           <button
             onClick={() => setChildIds(null)}
             className="ml-auto rounded-[8px] bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:text-purple"
@@ -421,7 +423,7 @@ export default function GalleryPage() {
       )}
       {access.gallery && faceConsent && (
         <p className="mt-2 text-[11px] text-ink-soft">
-          Ви дали згоду на пошук дитини за обличчям.{" "}
+          Ви дали згоду на пошук {senior ? "ваших фото" : "дитини"} за обличчям.{" "}
           <button onClick={revokeFaceConsent} className="font-semibold text-purple hover:underline">
             Відкликати згоду
           </button>
@@ -478,6 +480,7 @@ export default function GalleryPage() {
                 key={p.id}
                 photoId={p.id}
                 imageUrl={p.previewUrl ?? p.thumbnailUrl}
+                senior={senior}
                 consent={faceConsent}
                 onConsentGiven={() => setFaceConsent(true)}
                 onResult={(ids) => {

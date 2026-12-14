@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { groupForTime, parseTimeGroups } from "@otak/supabase/cabinet";
+import { groupForTime, isSeniorClass, parseTimeGroups } from "@otak/supabase/cabinet";
 import { loadVariants } from "@otak/supabase/album-variants";
 
 /** Київський час «2026-12-08» + «13:42» -> момент у UTC. */
@@ -29,7 +29,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, album_variant_id, class_id, classes(album_type_id, shoot_date, time_groups, parent_editing_enabled, status)")
+    .select("id, album_variant_id, class_id, classes(name, kind, album_type_id, shoot_date, time_groups, parent_editing_enabled, status)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -72,5 +72,6 @@ export async function GET() {
     currentVariantId: student.album_variant_id,
     editingEnabled: klass.parent_editing_enabled !== false,
     studentId: student.id,
+    senior: isSeniorClass(klass.kind, klass.name),
   });
 }
