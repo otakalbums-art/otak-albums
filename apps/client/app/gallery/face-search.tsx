@@ -65,7 +65,8 @@ export function FaceSearchButton({
     if (!res.ok) return setNote(data.error ?? "Не вдалося отримати обличчя");
     if (!data.analyzed) return setNote("Це фото ще обробляється — спробуйте за кілька хвилин.");
     const faces: Face[] = data.faces ?? [];
-    if (!faces.length) return setNote("На цьому фото не знайдено облич — відкрийте фото, де обличчя дитини добре видно.");
+    if (!faces.length)
+      return setNote("На цьому фото не знайдено облич — відкрийте фото, де обличчя дитини добре видно.");
     if (faces.length === 1) return search(faces[0].face_index);
     setPicker(faces);
   }
@@ -108,75 +109,108 @@ export function FaceSearchButton({
       )}
 
       {picker && (
-        <Portal>
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => setPicker(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-card p-4 shadow-card">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">Хто ваша дитина на цьому фото?</h3>
-              <button onClick={() => setPicker(null)} aria-label="Закрити" className="text-ink-soft">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex flex-wrap justify-center gap-3">
-              {picker.map((f) => (
-                <button
-                  key={f.face_index}
-                  onClick={() => search(f.face_index)}
-                  disabled={busy}
-                  className="h-24 w-24 overflow-hidden rounded-full border-[3px] border-line bg-page bg-no-repeat transition-colors hover:border-purple"
-                  style={faceCropStyle(imageUrl, f.box)}
-                  aria-label={`Обличчя ${f.face_index + 1}`}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-        </Portal>
+        <FacePickerModal
+          faces={picker.map((f) => ({ key: String(f.face_index), imageUrl, box: f.box }))}
+          title="Хто ваша дитина на цьому фото?"
+          busy={busy}
+          onPick={(i) => search(picker[i].face_index)}
+          onClose={() => setPicker(null)}
+        />
       )}
 
-      {askConsentFor !== null && (
-        <Portal>
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
-          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto whitespace-normal rounded-2xl bg-card p-5 shadow-card">
-            <h3 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold">
-              <ScanFace className="h-5 w-5 text-purple" /> Пошук дитини за обличчям
-            </h3>
-            <div className="space-y-2 text-[13px] text-ink-soft">
-              <p>
-                Щоб показати всі фото вашої дитини, система порівнює її обличчя з обличчями на інших фото цієї зйомки.
-              </p>
-              <ul className="ml-4 list-disc space-y-1">
-                <li>Обробка відбувається на серверах Otak Albums і нікому не передається.</li>
-                <li>Використовується лише для пошуку фото в межах вашого класу чи групи.</li>
-                <li>Згоду можна відкликати будь-коли внизу сторінки галереї.</li>
-                <li>Пошук може помилятися — інколи покаже зайве фото або пропустить потрібне.</li>
-              </ul>
-            </div>
-            <label className="mt-4 flex items-start gap-2 rounded-[10px] bg-purple-pale p-3 text-[13px] font-semibold text-purple-deep">
-              <ScanFace className="mt-px h-4 w-4 flex-shrink-0" />
-              Дозволяю обробку обличчя моєї дитини для пошуку її фото
-            </label>
-            <div className="mt-4 flex justify-end gap-2">
+      {askConsentFor !== null && <ConsentModal busy={busy} onAgree={agree} onClose={() => setAskConsentFor(null)} />}
+    </>
+  );
+}
+
+/** Вибір обличчя: кола з обличчями з одного чи кількох фото. */
+export function FacePickerModal({
+  faces,
+  title,
+  busy,
+  onPick,
+  onClose,
+}: {
+  faces: { key: string; imageUrl?: string; box: number[] }[];
+  title: string;
+  busy: boolean;
+  onPick: (index: number) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Portal>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => onClose()}>
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-card p-4 shadow-card"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-bold">{title}</h3>
+            <button onClick={() => onClose()} aria-label="Закрити" className="text-ink-soft">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            {faces.map((f, i) => (
               <button
-                onClick={() => setAskConsentFor(null)}
+                key={f.key}
+                onClick={() => onPick(i)}
                 disabled={busy}
-                className="rounded-[9px] px-3 py-2 text-[13px] font-semibold text-ink-soft"
-              >
-                Скасувати
-              </button>
-              <button
-                onClick={agree}
-                disabled={busy}
-                className="rounded-[9px] bg-purple px-4 py-2 text-[13px] font-bold text-white disabled:opacity-50"
-              >
-                {busy ? "Зберігаємо…" : "Погоджуюсь"}
-              </button>
-            </div>
+                className="h-24 w-24 overflow-hidden rounded-full border-[3px] border-line bg-page bg-no-repeat transition-colors hover:border-purple"
+                style={faceCropStyle(f.imageUrl, f.box)}
+                aria-label={`Обличчя ${i + 1}`}
+              />
+            ))}
           </div>
         </div>
-        </Portal>
-      )}
-    </>
+      </div>
+    </Portal>
+  );
+}
+
+/** Згода батьків на обробку обличчя (зберігає /api/faces/consent). */
+export function ConsentModal({ busy, onAgree, onClose }: { busy: boolean; onAgree: () => void; onClose: () => void }) {
+  return (
+    <Portal>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+        <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto whitespace-normal rounded-2xl bg-card p-5 shadow-card">
+          <h3 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold">
+            <ScanFace className="h-5 w-5 text-purple" /> Пошук дитини за обличчям
+          </h3>
+          <div className="space-y-2 text-[13px] text-ink-soft">
+            <p>
+              Щоб показати всі фото вашої дитини, система порівнює її обличчя з обличчями на інших фото цієї зйомки.
+            </p>
+            <ul className="ml-4 list-disc space-y-1">
+              <li>Обробка відбувається на серверах Otak Albums і нікому не передається.</li>
+              <li>Використовується лише для пошуку фото в межах вашого класу чи групи.</li>
+              <li>Згоду можна відкликати будь-коли внизу сторінки галереї.</li>
+              <li>Пошук може помилятися — інколи покаже зайве фото або пропустить потрібне.</li>
+            </ul>
+          </div>
+          <label className="mt-4 flex items-start gap-2 rounded-[10px] bg-purple-pale p-3 text-[13px] font-semibold text-purple-deep">
+            <ScanFace className="mt-px h-4 w-4 flex-shrink-0" />
+            Дозволяю обробку обличчя моєї дитини для пошуку її фото
+          </label>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              onClick={() => onClose()}
+              disabled={busy}
+              className="rounded-[9px] px-3 py-2 text-[13px] font-semibold text-ink-soft"
+            >
+              Скасувати
+            </button>
+            <button
+              onClick={onAgree}
+              disabled={busy}
+              className="rounded-[9px] bg-purple px-4 py-2 text-[13px] font-bold text-white disabled:opacity-50"
+            >
+              {busy ? "Зберігаємо…" : "Погоджуюсь"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Portal>
   );
 }
 

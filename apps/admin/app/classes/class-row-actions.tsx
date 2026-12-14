@@ -9,7 +9,7 @@ const btn =
   "inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-page px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors disabled:opacity-50";
 
 /** Перемикач "батьки можуть редагувати свої дані" для класу/групи. */
-type ParentFlag = "parentEditingEnabled" | "parentGalleryEnabled" | "parentDownloadEnabled";
+type ParentFlag = "parentEditingEnabled" | "parentGalleryEnabled" | "parentDownloadEnabled" | "parentChildPhotosEnabled";
 
 const FLAG_INFO: Record<ParentFlag, { label: string; hint: string }> = {
   parentEditingEnabled: {
@@ -23,6 +23,10 @@ const FLAG_INFO: Record<ParentFlag, { label: string; hint: string }> = {
   parentDownloadEnabled: {
     label: "Завантаження JPEG",
     hint: "Кнопка ⤓ на фото й ZIP вибраних у галереї батьків",
+  },
+  parentChildPhotosEnabled: {
+    label: "Фото моєї дитини",
+    hint: "Вкладка «Фото моєї дитини» (пошук за обличчям) у виборі фото для альбому. На галерею не впливає",
   },
 };
 

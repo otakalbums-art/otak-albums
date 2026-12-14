@@ -134,6 +134,47 @@ export function findChildPhotos(photos: FacePhoto[], faces: FaceRow[], photoId: 
   return [...result.keys()];
 }
 
+export type OwnChildResult =
+  | { status: "ok"; ids: string[] }
+  | { status: "choose"; options: { photoId: string; faceIndex: number; box: number[] }[] }
+  | { status: "empty" };
+
+/**
+ * Хто «моя дитина» для батьків: обличчя, яке найчастіше трапляється на фото
+ * ownIds (обране + вибір для альбому). Рахуємо за портретами (одне обличчя на
+ * кадрі): кожен ще не пояснений портрет дає людину, її «голоси» — скільки
+ * фото з ownIds знайшлося для неї. Якщо явного лідера немає (двійко дітей
+ * порівну, або є лише групове фото) — просимо батьків вибрати, а не вгадуємо.
+ */
+export function findOwnChild(photos: FacePhoto[], faces: FaceRow[], ownIds: string[]): OwnChildResult {
+  const visible = new Set(photos.map((p) => p.id));
+  const own = new Set(ownIds.filter((id) => visible.has(id)));
+  const byPhoto = new Map<string, FaceRow[]>();
+  for (const f of faces) if (own.has(f.photo_id)) byPhoto.set(f.photo_id, [...(byPhoto.get(f.photo_id) ?? []), f]);
+  if (!byPhoto.size) return { status: "empty" };
+
+  const option = (f: FaceRow) => ({ photoId: f.photo_id, faceIndex: f.face_index, box: f.box });
+  const portraits = [...byPhoto.values()].filter((list) => list.length === 1).map((list) => list[0]);
+  if (!portraits.length) {
+    const fewest = [...byPhoto.values()].reduce((a, b) => (b.length < a.length ? b : a));
+    return { status: "choose", options: fewest.slice(0, 24).map(option) };
+  }
+
+  const people: { face: FaceRow; ids: string[]; votes: number }[] = [];
+  const explained = new Set<string>();
+  for (const face of portraits) {
+    if (explained.has(face.photo_id)) continue;
+    if (people.length >= 12) break; // обрано фото багатьох дітей — далі рахувати немає сенсу
+    const ids = findChildPhotos(photos, faces, face.photo_id, face.face_index) ?? [face.photo_id];
+    const mine = ids.filter((id) => own.has(id));
+    mine.forEach((id) => explained.add(id));
+    people.push({ face, ids, votes: mine.length });
+  }
+  people.sort((a, b) => b.votes - a.votes);
+  if (people.length === 1 || people[0].votes >= 2 * people[1].votes) return { status: "ok", ids: people[0].ids };
+  return { status: "choose", options: people.map((p) => option(p.face)) };
+}
+
 /** Ціль автосортування для кадру з count облич за правилами категорій (або null). */
 export function autoSortTarget(
   category: string,

@@ -14,7 +14,7 @@ export async function faceContext() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, face_search_consent_at, classes(status, parent_gallery_enabled)")
+    .select("id, class_id, face_search_consent_at, classes(status, parent_gallery_enabled, parent_child_photos_enabled)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -35,6 +35,8 @@ export async function faceContext() {
     studentId: student.id as string,
     classId: student.class_id as string,
     consent: !!student.face_search_consent_at,
+    /** Вкладка «Фото моєї дитини» у виборі фото для альбому (0026). */
+    childPhotosEnabled: klass.parent_child_photos_enabled !== false,
     visiblePhotos,
   };
 }

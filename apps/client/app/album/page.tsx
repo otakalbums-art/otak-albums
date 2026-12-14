@@ -34,7 +34,9 @@ export default function AlbumPage() {
   const [allPhotos, setAllPhotos] = useState<Photo[] | null>(null);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
   // Перемикачі адміна: перегляд фото (приховує й вибрані) і редагування (замикає вибір).
-  const [access, setAccess] = useState({ gallery: true, editing: true, fullscreen: true });
+  const [access, setAccess] = useState({ gallery: true, editing: true, fullscreen: true, childPhotos: false });
+  // Знайдені фото дитини — раз на відкриття сторінки, спільні для всіх місць альбому.
+  const [childIds, setChildIds] = useState<string[] | null>(null);
   const [pickerSlot, setPickerSlot] = useState<Slot | null>(null);
   // Варіанти альбому (0022): базовий або з доплатою (+4 портрети, додатковий розворот…).
   const [variants, setVariants] = useState<Variant[]>([]);
@@ -70,6 +72,7 @@ export default function AlbumPage() {
           gallery: data.galleryEnabled !== false,
           editing: data.editingEnabled !== false,
           fullscreen: data.downloadEnabled !== false,
+          childPhotos: data.childPhotosEnabled === true,
         });
         setVariants(data.variants ?? []);
         setVariantId(data.variantId ?? null);
@@ -366,6 +369,9 @@ export default function AlbumPage() {
           favorites={favorites}
           allPhotos={allPhotos}
           fullscreenEnabled={access.fullscreen}
+          childPhotosEnabled={access.childPhotos}
+          childIds={childIds}
+          onChildIds={setChildIds}
           initialPhotoIds={(assignments[pickerSlot.id] ?? []).map((p) => p.id)}
           onSave={(photoIds) => saveSlot(pickerSlot.id, photoIds)}
           onClose={() => setPickerSlot(null)}

@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "@otak/ui";
-import { Check, Heart, Maximize2 } from "lucide-react";
+import { Check, Heart, Loader2, Maximize2, ScanFace } from "lucide-react";
 import { PhotoViewer } from "../gallery/photo-viewer";
+import { ConsentModal, FacePickerModal, FaceSearchButton } from "../gallery/face-search";
 
 type Photo = { id: string; filename: string; url: string | null; previewUrl?: string };
-type Tab = "favorites" | "all";
+type Tab = "favorites" | "child" | "all";
+type FaceOption = { photoId: string; faceIndex: number; box: number[] };
 
 /**
  * Модалка вибору фото для слота альбому. Дві вкладки: «Обране» (сердечка
@@ -21,6 +23,9 @@ export function PhotoPicker({
   favorites,
   allPhotos,
   fullscreenEnabled,
+  childPhotosEnabled,
+  childIds,
+  onChildIds,
   initialPhotoIds,
   onSave,
   onClose,
@@ -33,6 +38,11 @@ export function PhotoPicker({
   allPhotos: Photo[] | null;
   /** Чи можна відкрити фото на весь екран (адмін міг вимкнути разом із завантаженням). */
   fullscreenEnabled: boolean;
+  /** Вкладка «Фото моєї дитини» — адмін вимикає її для класу (0026). */
+  childPhotosEnabled: boolean;
+  /** Знайдені фото дитини; null — ще не шукали. */
+  childIds: string[] | null;
+  onChildIds: (ids: string[]) => void;
   initialPhotoIds: string[];
   onSave: (photoIds: string[]) => Promise<void>;
   onClose: () => void;
@@ -62,7 +72,65 @@ export function PhotoPicker({
   }
 
   const favoriteIds = new Set(favorites.map((p) => p.id));
-  const list = tab === "favorites" ? favorites : allPhotos;
+  const childPhotos = useMemo(() => {
+    if (!childIds || !allPhotos) return null;
+    const ids = new Set(childIds);
+    return allPhotos.filter((p) => ids.has(p.id));
+  }, [childIds, allPhotos]);
+  const list = tab === "favorites" ? favorites : tab === "child" ? childPhotos : allPhotos;
+
+  // «Фото моєї дитини»: дитину визначає сервер за обраним і вибором для альбому;
+  // якщо неясно, хто це, — питаємо батьків (options).
+  const [childBusy, setChildBusy] = useState(false);
+  const [childNote, setChildNote] = useState<string | null>(null);
+  const [askConsent, setAskConsent] = useState(false);
+  const [options, setOptions] = useState<FaceOption[] | null>(null);
+
+  async function post(url: string, body?: unknown) {
+    try {
+      const res = await fetch(url, { method: "POST", body: JSON.stringify(body ?? {}) });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, data };
+    } catch {
+      return { ok: false, data: { error: "Немає зв'язку — спробуйте ще раз" } as any };
+    }
+  }
+  async function findChild() {
+    setChildBusy(true);
+    setChildNote(null);
+    const { ok, data } = await post("/api/faces/mine", { photoIds: selected });
+    setChildBusy(false);
+    if (data.needConsent) return setAskConsent(true);
+    if (!ok) return setChildNote(data.error ?? "Не вдалося знайти фото");
+    if (data.status === "ok") onChildIds(data.ids);
+    else if (data.status === "choose") setOptions(data.options);
+    else
+      setChildNote(
+        fullscreenEnabled
+          ? "Спершу покажіть, хто ваша дитина: у вкладці «Усі фото» відкрийте будь-яке її фото на весь екран і натисніть «Знайти мою дитину»."
+          : "Спершу позначте сердечком у галереї або оберіть в «Усі фото» хоча б одне фото вашої дитини й поверніться сюди.",
+      );
+  }
+  async function agree() {
+    setChildBusy(true);
+    const { ok } = await post("/api/faces/consent");
+    setChildBusy(false);
+    setAskConsent(false);
+    if (!ok) return setChildNote("Не вдалося зберегти згоду — спробуйте ще раз.");
+    await findChild();
+  }
+  async function chooseFace(option: FaceOption) {
+    setChildBusy(true);
+    const { ok, data } = await post("/api/faces/search", { photoId: option.photoId, faceIndex: option.faceIndex });
+    setChildBusy(false);
+    setOptions(null);
+    if (ok) onChildIds(data.ids ?? []);
+    else setChildNote(data.error ?? "Не вдалося знайти фото");
+  }
+  function openChildTab() {
+    setTab("child");
+    if (!childIds && !childBusy) findChild();
+  }
 
   // Перегляд на весь екран: той самий переглядач, що в галереї, у порядку сітки.
   const [openId, setOpenId] = useState<string | null>(null);
@@ -136,7 +204,7 @@ export function PhotoPicker({
             </ol>
           )}
 
-          <div className="mb-3 flex gap-[3px] self-start rounded-[9px] border border-line bg-page p-[3px]">
+          <div className="mb-3 flex max-w-full flex-wrap gap-[3px] self-start rounded-[9px] border border-line bg-page p-[3px]">
             <button
               onClick={() => setTab("favorites")}
               className={`inline-flex items-center gap-1 rounded-[6px] px-3.5 py-[7px] text-xs font-semibold ${
@@ -145,6 +213,16 @@ export function PhotoPicker({
             >
               <Heart className="h-3.5 w-3.5" /> Обране ({favorites.length})
             </button>
+            {childPhotosEnabled && (
+              <button
+                onClick={openChildTab}
+                className={`inline-flex items-center gap-1 rounded-[6px] px-3.5 py-[7px] text-xs font-semibold ${
+                  tab === "child" ? "bg-purple-pale text-purple-deep" : "text-ink-soft"
+                }`}
+              >
+                <ScanFace className="h-3.5 w-3.5" /> Фото моєї дитини{childPhotos ? ` (${childPhotos.length})` : ""}
+              </button>
+            )}
             <button
               onClick={() => setTab("all")}
               className={`rounded-[6px] px-3.5 py-[7px] text-xs font-semibold ${
@@ -156,7 +234,27 @@ export function PhotoPicker({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {list === null ? (
+            {tab === "child" && childPhotos && childPhotos.length > 0 && (
+              <p className="mb-2 text-[11px] text-ink-soft">
+                Знайдено автоматично за обличчям — інколи може показати зайве фото або пропустити потрібне.
+                {fullscreenEnabled &&
+                  " Якщо це не ваша дитина, відкрийте її фото на весь екран у «Усі фото» й натисніть «Знайти мою дитину»."}
+              </p>
+            )}
+            {tab === "child" && !childIds ? (
+              childBusy ? (
+                <p className="flex items-center gap-2 text-sm text-ink-soft">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Шукаємо фото вашої дитини…
+                </p>
+              ) : (
+                <div className="text-sm text-ink-soft">
+                  <p>{childNote ?? "Покажемо всі фото вашої дитини, знайдені за обличчям."}</p>
+                  <Button size="sm" className="mt-3 w-auto" onClick={findChild}>
+                    {childNote ? "Спробувати ще раз" : "Знайти фото"}
+                  </Button>
+                </div>
+              )
+            ) : list === null ? (
               <p className="text-sm text-ink-soft">Завантажуємо фото…</p>
             ) : list.length === 0 ? (
               <p className="text-sm text-ink-soft">
@@ -195,7 +293,7 @@ export function PhotoPicker({
                             className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                           />
                         )}
-                        {tab === "all" && favoriteIds.has(p.id) && (
+                        {tab !== "favorites" && favoriteIds.has(p.id) && (
                           <Heart className="absolute left-1.5 top-1.5 h-4 w-4 fill-purple text-white drop-shadow" />
                         )}
                         {isSelected && (
@@ -245,7 +343,42 @@ export function PhotoPicker({
           onClose={() => setOpenId(null)}
           commentsEnabled={false}
           downloadEnabled={false}
-          extraActions={(p) => pickButton(p.id)}
+          extraActions={(p) => (
+            <>
+              {pickButton(p.id)}
+              {childPhotosEnabled && tab !== "child" && (
+                <span className="relative">
+                  <FaceSearchButton
+                    key={p.id}
+                    photoId={p.id}
+                    imageUrl={p.previewUrl ?? p.thumbnailUrl}
+                    // Згоду перевіряє сервер: якщо її ще немає, він відповість needConsent.
+                    consent
+                    onConsentGiven={() => {}}
+                    onResult={(ids) => {
+                      onChildIds(ids);
+                      setTab("child");
+                      setOpenId(null);
+                    }}
+                  />
+                </span>
+              )}
+            </>
+          )}
+        />
+      )}
+      {askConsent && <ConsentModal busy={childBusy} onAgree={agree} onClose={() => setAskConsent(false)} />}
+      {options && (
+        <FacePickerModal
+          title="Хто з них ваша дитина?"
+          busy={childBusy}
+          faces={options.map((o) => ({
+            key: `${o.photoId}-${o.faceIndex}`,
+            imageUrl: [...(allPhotos ?? []), ...favorites].find((p) => p.id === o.photoId)?.url ?? undefined,
+            box: o.box,
+          }))}
+          onPick={(i) => chooseFace(options[i])}
+          onClose={() => setOptions(null)}
         />
       )}
     </>

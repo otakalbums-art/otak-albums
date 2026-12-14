@@ -19,7 +19,7 @@ export default async function ClassesPage() {
   const supabase = createSupabaseServerClient();
   const { data: classes } = await supabase
     .from("classes")
-    .select("id, name, kind, referral_code, status, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, schools(name), photos(count)")
+    .select("id, name, kind, referral_code, status, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, schools(name), photos(count)")
     .order("created_at", { ascending: false });
 
   const { data: schools } = await supabase.from("schools").select("id, name").order("name");
@@ -119,6 +119,7 @@ function ClassCards({ classes }: { classes: any[] }) {
                   ["parentEditingEnabled", "Редагування батьками", c.parent_editing_enabled],
                   ["parentGalleryEnabled", "Перегляд фото", c.parent_gallery_enabled],
                   ["parentDownloadEnabled", "Завантаження JPEG", c.parent_download_enabled],
+                  ["parentChildPhotosEnabled", "«Фото моєї дитини» в альбомі", c.parent_child_photos_enabled],
                 ] as const
               ).map(([flag, label, enabled]) => (
                 <div key={flag} className="flex items-center justify-between gap-2 text-[12.5px]">
@@ -166,7 +167,10 @@ function ClassesTable({ classes }: { classes: any[] }) {
           <col className="w-[5%]" />
           <col className="w-[16%]" />
           <col className="w-[8%]" />
-          <col className="w-[10%]" />
+          <col className="w-[9%]" />
+          <col className="w-[9%]" />
+          <col className="w-[9%]" />
+          <col className="w-[9%]" />
           <col />
         </colgroup>
         <thead>
@@ -183,6 +187,9 @@ function ClassesTable({ classes }: { classes: any[] }) {
             </th>
             <th className="px-3 py-2" title="Кнопка ⤓ на фото й ZIP вибраних у галереї батьків">
               Завантаження JPEG
+            </th>
+            <th className="px-3 py-2" title="Вкладка «Фото моєї дитини» (пошук за обличчям) у виборі фото для альбому">
+              Фото моєї дитини
             </th>
             <th className="px-3 py-2"></th>
           </tr>
@@ -221,6 +228,11 @@ function ClassesTable({ classes }: { classes: any[] }) {
                 )}
               </td>
               <td className="px-3 py-2.5">
+                {c.status !== "archived" && (
+                  <ParentFlagToggle classId={c.id} flag="parentChildPhotosEnabled" enabled={c.parent_child_photos_enabled} />
+                )}
+              </td>
+              <td className="px-3 py-2.5">
                 <div className="flex flex-wrap gap-1.5">
                   {c.status !== "archived" && (
                     <a href={`/classes/${c.id}/upload`} className={chip}>
@@ -245,7 +257,7 @@ function ClassesTable({ classes }: { classes: any[] }) {
           ))}
           {classes.length === 0 && (
             <tr>
-              <td colSpan={8} className="px-3 py-4 text-ink-soft">
+              <td colSpan={9} className="px-3 py-4 text-ink-soft">
                 Активних класів і груп немає.
               </td>
             </tr>
