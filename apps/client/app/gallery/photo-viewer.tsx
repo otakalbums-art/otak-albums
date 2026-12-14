@@ -37,8 +37,9 @@ export function PhotoViewer({
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-  onToggleFavorite: (id: string) => void;
-  onSaveComment: (id: string, comment: string) => Promise<string | null>; // текст помилки або null
+  /** Немає — без сердечка (вибір фото для альбому). */
+  onToggleFavorite?: (id: string) => void;
+  onSaveComment?: (id: string, comment: string) => Promise<string | null>; // текст помилки або null
   commentsEnabled: boolean;
   downloadEnabled: boolean;
   extraActions?: (photo: ViewerPhoto) => ReactNode;
@@ -87,7 +88,7 @@ export function PhotoViewer({
   const dirty = draft.trim() !== (photo?.comment ?? "");
 
   async function save() {
-    if (!photo) return;
+    if (!photo || !onSaveComment) return;
     setSaving(true);
     setError(null);
     const err = await onSaveComment(photo.id, draft.trim());
@@ -173,13 +174,15 @@ export function PhotoViewer({
       >
         <div className="mb-2 text-center font-mono text-[13px] font-semibold text-white">{photo.filename}</div>
         <div className="mb-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-          <button
-            onClick={() => onToggleFavorite(photo.id)}
-            className={`inline-flex items-center gap-1.5 text-sm font-bold ${photo.is_favorite ? "text-white" : "text-white/60"}`}
-          >
-            <Heart className={`h-4 w-4 ${photo.is_favorite ? "fill-white" : ""}`} />
-            {photo.is_favorite ? "В обраному" : "В обране"}
-          </button>
+          {onToggleFavorite && (
+            <button
+              onClick={() => onToggleFavorite(photo.id)}
+              className={`inline-flex items-center gap-1.5 text-sm font-bold ${photo.is_favorite ? "text-white" : "text-white/60"}`}
+            >
+              <Heart className={`h-4 w-4 ${photo.is_favorite ? "fill-white" : ""}`} />
+              {photo.is_favorite ? "В обраному" : "В обране"}
+            </button>
+          )}
           {extraActions?.(photo)}
           {downloadEnabled && (
             <a

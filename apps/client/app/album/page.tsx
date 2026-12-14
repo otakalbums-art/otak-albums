@@ -7,7 +7,7 @@ import { Questionnaire } from "./questionnaire";
 import { redirectToLogin } from "@/lib/session-redirect";
 import { Check, CheckCircle2, EyeOff, Heart, Lock } from "lucide-react";
 
-type Photo = { id: string; filename: string; url: string | null };
+type Photo = { id: string; filename: string; url: string | null; previewUrl?: string };
 type Slot = { id: string; label: string; max_photos: number; sort_order: number; position_labels?: string[] };
 type Variant = { id: string; name: string; description: string | null; price: number };
 type TextSlot = { id: string; key: string; label: string };
@@ -34,7 +34,7 @@ export default function AlbumPage() {
   const [allPhotos, setAllPhotos] = useState<Photo[] | null>(null);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
   // Перемикачі адміна: перегляд фото (приховує й вибрані) і редагування (замикає вибір).
-  const [access, setAccess] = useState({ gallery: true, editing: true });
+  const [access, setAccess] = useState({ gallery: true, editing: true, fullscreen: true });
   const [pickerSlot, setPickerSlot] = useState<Slot | null>(null);
   // Варіанти альбому (0022): базовий або з доплатою (+4 портрети, додатковий розворот…).
   const [variants, setVariants] = useState<Variant[]>([]);
@@ -66,7 +66,11 @@ export default function AlbumPage() {
         setAssignments(data.assignments ?? {});
         setFavorites(data.favorites ?? []);
         setConfirmedAt(data.confirmedAt ?? null);
-        setAccess({ gallery: data.galleryEnabled !== false, editing: data.editingEnabled !== false });
+        setAccess({
+          gallery: data.galleryEnabled !== false,
+          editing: data.editingEnabled !== false,
+          fullscreen: data.downloadEnabled !== false,
+        });
         setVariants(data.variants ?? []);
         setVariantId(data.variantId ?? null);
         setBasePrice(data.basePrice ?? null);
@@ -118,10 +122,11 @@ export default function AlbumPage() {
       .then((data) => {
         if (!data) return;
         setAllPhotos(
-          (data.photos ?? []).map((p: { id: string; filename: string; thumbnailUrl?: string }) => ({
+          (data.photos ?? []).map((p: { id: string; filename: string; thumbnailUrl?: string; previewUrl?: string }) => ({
             id: p.id,
             filename: p.filename,
             url: p.thumbnailUrl ?? null,
+            previewUrl: p.previewUrl,
           }))
         );
       })
@@ -360,6 +365,7 @@ export default function AlbumPage() {
           positionLabels={pickerSlot.position_labels}
           favorites={favorites}
           allPhotos={allPhotos}
+          fullscreenEnabled={access.fullscreen}
           initialPhotoIds={(assignments[pickerSlot.id] ?? []).map((p) => p.id)}
           onSave={(photoIds) => saveSlot(pickerSlot.id, photoIds)}
           onClose={() => setPickerSlot(null)}

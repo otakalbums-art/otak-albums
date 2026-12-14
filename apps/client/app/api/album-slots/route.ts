@@ -77,6 +77,8 @@ export async function GET() {
           .select("slot_id, photos(id, filename, storage_path, category)")
           .eq("student_id", student.id)
           .in("slot_id", slotIds)
+          // Порядок = позиція в альбомі («Сторінка 1», «Сторінка 2»…).
+          .order("sort_order")
       : Promise.resolve({ data: [] as any[] }),
     supabase
       .from("favorites")
@@ -122,6 +124,8 @@ export async function GET() {
     confirmedAt: student.selection_confirmed_at,
     galleryEnabled,
     editingEnabled,
+    // Завантаження вимкнено адміном — без перегляду на весь екран, як у галереї.
+    downloadEnabled: klass?.parent_download_enabled !== false,
     ...variantInfo,
   });
 }
