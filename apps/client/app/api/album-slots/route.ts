@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { loadVariants, selectionLock, slotCount } from "@otak/supabase/album-variants";
 import { isSeniorClass } from "@otak/supabase/cabinet";
+import { slotCategories } from "@/lib/slot-categories";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { signPhotoUrls } from "@otak/supabase/photo-variants";
-import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
+import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 
 /**
  * GET /api/album-slots — фото-слоти (kind='photo') типу альбому класу
@@ -40,7 +41,7 @@ export async function GET() {
 
   const { data: rawSlots } = await supabase
     .from("album_type_slots")
-    .select("id, kind, label, max_photos, sort_order, position_labels")
+    .select("id, kind, label, max_photos, sort_order, position_labels, photo_categories")
     .eq("album_type_id", albumTypeId)
     .eq("kind", "photo")
     .order("sort_order");
@@ -91,7 +92,10 @@ export async function GET() {
   ]);
 
   // Фото з прихованих від батьків категорій не показуємо (у базі вибір лишається).
-  const hidden = new Set(await hiddenCategoryKeys(supabase));
+  const categories = await loadPhotoCategories(supabase);
+  const hidden = new Set(categories.filter((c) => c.hidden_from_parents).map((c) => c.key));
+  // Для кожного місця — лише потрібні категорії (портрети, куб…), 0027.
+  const allowed = await slotCategories(supabase, student.class_id, slots, [...hidden]);
   for (const rows of [assignedRows, favoriteRows]) {
     for (const r of (rows ?? []) as any[]) if (r.photos && hidden.has(r.photos.category)) r.photos = null;
   }
@@ -119,10 +123,14 @@ export async function GET() {
 
   const favorites = (favoriteRows ?? [])
     .filter((r: any) => r.photos)
-    .map((r: any) => ({ id: r.photos.id, filename: r.photos.filename, url: urlByPath.get(r.photos.storage_path) ?? null }));
+    .map((r: any) => ({ id: r.photos.id, filename: r.photos.filename, category: r.photos.category, url: urlByPath.get(r.photos.storage_path) ?? null }));
 
   return NextResponse.json({
-    slots: slots ?? [],
+    slots: slots.map((s: any) => ({
+      ...s,
+      photo_categories: allowed.get(s.id) ?? [],
+      category_labels: categories.filter((c) => allowed.get(s.id)?.includes(c.key)).map((c) => c.label),
+    })),
     assignments,
     favorites,
     confirmedAt: student.selection_confirmed_at,

@@ -1,6 +1,7 @@
 import { createSupabaseServerClient } from "@otak/supabase";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { loadVariants } from "@otak/supabase/album-variants";
+import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { Card } from "@otak/ui";
 import { notFound } from "next/navigation";
 import { SlotsEditor } from "./slots-editor";
@@ -32,6 +33,9 @@ export default async function AlbumTypeSlotsPage({ params }: { params: { albumTy
     .order("sort_order");
 
   const service = createSupabaseServiceRoleClient();
+  const categories = (await loadPhotoCategories(service))
+    .filter((c) => !c.hidden_from_parents)
+    .map((c) => ({ key: c.key, label: c.label }));
   const { variants, rows } = await loadVariants(service, albumType.id);
   const imagePaths = variants.map((v) => v.image_path).filter((p): p is string => !!p);
   const { data: signed } = imagePaths.length
@@ -47,7 +51,7 @@ export default async function AlbumTypeSlotsPage({ params }: { params: { albumTy
           альбому (наприклад, "Портрет 1"/"Портрет 2"/фото студії — для школи; "Портрет 1"/фото
           "куб"/"Моя мрія" — для садочка). Застосовується до всіх класів з цим типом альбому.
         </p>
-        <SlotsEditor albumTypeId={albumType.id} initialSlots={slots ?? []} />
+        <SlotsEditor albumTypeId={albumType.id} initialSlots={slots ?? []} categories={categories} />
       </Card>
       <Card title="Варіанти альбому (розширення)" menu={false}>
         <VariantsEditor

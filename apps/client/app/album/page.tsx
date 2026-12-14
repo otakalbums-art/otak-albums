@@ -7,8 +7,8 @@ import { Questionnaire } from "./questionnaire";
 import { redirectToLogin } from "@/lib/session-redirect";
 import { Check, CheckCircle2, Clock, EyeOff, Heart, Lock } from "lucide-react";
 
-type Photo = { id: string; filename: string; url: string | null; previewUrl?: string };
-type Slot = { id: string; label: string; max_photos: number; sort_order: number; position_labels?: string[] };
+type Photo = { id: string; filename: string; category?: string; url: string | null; previewUrl?: string };
+type Slot = { id: string; label: string; max_photos: number; sort_order: number; position_labels?: string[]; photo_categories?: string[]; category_labels?: string[] };
 type Variant = { id: string; name: string; description: string | null; price: number };
 type TextSlot = { id: string; key: string; label: string };
 
@@ -137,9 +137,10 @@ export default function AlbumPage() {
       .then((data) => {
         if (!data) return;
         setAllPhotos(
-          (data.photos ?? []).map((p: { id: string; filename: string; thumbnailUrl?: string; previewUrl?: string }) => ({
+          (data.photos ?? []).map((p: { id: string; filename: string; category?: string; thumbnailUrl?: string; previewUrl?: string }) => ({
             id: p.id,
             filename: p.filename,
+            category: p.category,
             url: p.thumbnailUrl ?? null,
             previewUrl: p.previewUrl,
           }))
@@ -445,6 +446,8 @@ export default function AlbumPage() {
           slotLabel={pickerSlot.label}
           maxPhotos={pickerSlot.max_photos}
           positionLabels={pickerSlot.position_labels}
+          categories={pickerSlot.photo_categories}
+          categoryLabels={pickerSlot.category_labels}
           favorites={favorites}
           allPhotos={allPhotos}
           fullscreenEnabled={access.fullscreen}

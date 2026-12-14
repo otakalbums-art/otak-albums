@@ -12,7 +12,7 @@ export async function PATCH(req: Request, { params }: { params: { albumTypeId: s
   const user = await requireAdmin("album_types");
   if (!user) return NextResponse.json({ error: "Доступ заборонено" }, { status: 403 });
 
-  const { label, maxPhotos, filledBy, sortOrder, positionLabels } = await req.json();
+  const { label, maxPhotos, filledBy, sortOrder, positionLabels, photoCategories } = await req.json();
   const update: Record<string, unknown> = {};
   if (label !== undefined) {
     if (!label.trim()) return NextResponse.json({ error: "Вкажіть підпис слоту" }, { status: 400 });
@@ -24,6 +24,8 @@ export async function PATCH(req: Request, { params }: { params: { albumTypeId: s
   if (Array.isArray(positionLabels)) {
     update.position_labels = positionLabels.map((l: unknown) => String(l ?? "").trim().slice(0, 80)).slice(0, 50);
   }
+  // З яких категорій обирають батьки (0027); порожньо — з усіх фото.
+  if (Array.isArray(photoCategories)) update.photo_categories = [...new Set(photoCategories.map(String))].slice(0, 50);
   if (filledBy !== undefined) update.filled_by = filledBy;
   if (sortOrder !== undefined) update.sort_order = sortOrder;
 

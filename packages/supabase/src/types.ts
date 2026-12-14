@@ -498,6 +498,7 @@ export type Database = {
           filled_by: SlotFilledBy;
           sort_order: number;
           position_labels: string[];
+          photo_categories: string[];
           created_at: string;
         };
         Insert: {
@@ -510,6 +511,7 @@ export type Database = {
           filled_by?: SlotFilledBy;
           sort_order?: number;
           position_labels?: string[];
+          photo_categories?: string[];
           created_at?: string;
         };
         Update: {
@@ -522,6 +524,7 @@ export type Database = {
           filled_by?: SlotFilledBy;
           sort_order?: number;
           position_labels?: string[];
+          photo_categories?: string[];
           created_at?: string;
         };
         Relationships: [

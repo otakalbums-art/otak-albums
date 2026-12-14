@@ -13,7 +13,9 @@ type Slot = {
   filled_by: "admin" | "student";
   sort_order: number;
   position_labels?: string[];
+  photo_categories?: string[];
 };
+type Category = { key: string; label: string };
 
 const KIND_LABEL: Record<Slot["kind"], string> = { photo: "Фото", text: "Текст" };
 const KIND_ICON = { photo: Camera, text: FileText };
@@ -33,7 +35,7 @@ function KindLabel({ kind }: { kind: Slot["kind"] }) {
  * підписи позицій («Сторінка 1 (з текстом)», «Сторінка 2»…), які бачать
  * батьки під час вибору й адмін у CRM. Зберігається при виході з поля.
  */
-function PhotoSlotDetails({ albumTypeId, slot }: { albumTypeId: string; slot: Slot }) {
+function PhotoSlotDetails({ albumTypeId, slot, categories }: { albumTypeId: string; slot: Slot; categories: Category[] }) {
   const router = useRouter();
   const [count, setCount] = useState(String(slot.max_photos));
   const [labels, setLabels] = useState((slot.position_labels ?? []).join("\n"));
@@ -48,6 +50,15 @@ function PhotoSlotDetails({ albumTypeId, slot }: { albumTypeId: string; slot: Sl
       setTimeout(() => setState("idle"), 1500);
       router.refresh();
     }
+  }
+
+  // Лише категорії, що досі існують: видалена не має непомітно лишатись у списку.
+  const [chosen, setChosen] = useState<string[]>(
+    (slot.photo_categories ?? []).filter((k) => categories.some((c) => c.key === k))
+  );
+  function setCategories(next: string[]) {
+    setChosen(next);
+    save({ photoCategories: next });
   }
 
   const labelList = labels.split("\n").map((l) => l.trim());
@@ -72,6 +83,27 @@ function PhotoSlotDetails({ albumTypeId, slot }: { albumTypeId: string; slot: Sl
         {state === "saved" && <span className="text-[11px] text-ok">Збережено</span>}
         {state === "error" && <span className="text-[11px] text-warn">Не вдалося зберегти</span>}
       </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span title="Якщо в класі ще немає жодного фото з цих категорій, батьки побачать усі фото.">Батьки обирають з:</span>
+        {[{ key: "", label: "усіх фото" }, ...categories].map((c) => {
+          const active = c.key ? chosen.includes(c.key) : chosen.length === 0;
+          return (
+            <button
+              key={c.key}
+              aria-pressed={active}
+              disabled={state === "saving"}
+              onClick={() =>
+                setCategories(!c.key ? [] : active ? chosen.filter((k) => k !== c.key) : [...chosen, c.key])
+              }
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                active ? "border-purple bg-purple-pale text-purple-deep" : "border-line text-ink-soft hover:border-purple-soft"
+              }`}
+            >
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
       {open && (
         <div className="rounded-[9px] border border-line bg-page p-2">
           <textarea
@@ -92,7 +124,15 @@ function PhotoSlotDetails({ albumTypeId, slot }: { albumTypeId: string; slot: Sl
   );
 }
 
-export function SlotsEditor({ albumTypeId, initialSlots }: { albumTypeId: string; initialSlots: Slot[] }) {
+export function SlotsEditor({
+  albumTypeId,
+  initialSlots,
+  categories,
+}: {
+  albumTypeId: string;
+  initialSlots: Slot[];
+  categories: Category[];
+}) {
   const router = useRouter();
   const [busySlotId, setBusySlotId] = useState<string | null>(null);
 
@@ -164,7 +204,7 @@ export function SlotsEditor({ albumTypeId, initialSlots }: { albumTypeId: string
                 </td>
                 <td className="text-ink-soft">
                   {s.kind === "photo" ? (
-                    <PhotoSlotDetails albumTypeId={albumTypeId} slot={s} />
+                    <PhotoSlotDetails albumTypeId={albumTypeId} slot={s} categories={categories} />
                   ) : (
                     `заповнює: ${FILLED_BY_LABEL[s.filled_by]}`
                   )}

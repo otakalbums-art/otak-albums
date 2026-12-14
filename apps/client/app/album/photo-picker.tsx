@@ -6,7 +6,7 @@ import { Check, Heart, Loader2, Maximize2, ScanFace } from "lucide-react";
 import { PhotoViewer } from "../gallery/photo-viewer";
 import { ConsentModal, FacePickerModal, FaceSearchButton } from "../gallery/face-search";
 
-type Photo = { id: string; filename: string; url: string | null; previewUrl?: string };
+type Photo = { id: string; filename: string; category?: string; url: string | null; previewUrl?: string };
 type Tab = "favorites" | "child" | "all";
 type FaceOption = { photoId: string; faceIndex: number; box: number[] };
 
@@ -20,8 +20,10 @@ export function PhotoPicker({
   slotLabel,
   maxPhotos,
   positionLabels = [],
-  favorites,
-  allPhotos,
+  categories = [],
+  categoryLabels = [],
+  favorites: allFavorites,
+  allPhotos: classPhotos,
   fullscreenEnabled,
   senior,
   childPhotosEnabled,
@@ -35,6 +37,9 @@ export function PhotoPicker({
   maxPhotos: number;
   /** Що означає кожна позиція по черзі вибору («1 сторінка з текстом» …). */
   positionLabels?: string[];
+  /** Категорії, з яких обирають для цього місця (0027); порожньо — з усіх фото. */
+  categories?: string[];
+  categoryLabels?: string[];
   favorites: Photo[];
   allPhotos: Photo[] | null;
   /** Чи можна відкрити фото на весь екран (адмін міг вимкнути разом із завантаженням). */
@@ -50,6 +55,14 @@ export function PhotoPicker({
   onSave: (photoIds: string[]) => Promise<void>;
   onClose: () => void;
 }) {
+  // Для портретів — лише портрети, для куба — лише куб… Уже збережений вибір
+  // показуємо завжди, інакше його не можна було б зняти.
+  const [favorites, allPhotos] = useMemo(() => {
+    const fits = (p: Photo) =>
+      !categories.length || categories.includes(p.category ?? "") || initialPhotoIds.includes(p.id);
+    return [allFavorites.filter(fits), classPhotos?.filter(fits) ?? null];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allFavorites, classPhotos, categories.join(), initialPhotoIds.join()]);
   const [selected, setSelected] = useState<string[]>(initialPhotoIds);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -240,6 +253,12 @@ export function PhotoPicker({
             </button>
           </div>
 
+          {categoryLabels.length > 0 && (
+            <p className="mb-2 text-[11.5px] text-ink-soft">
+              Для цього місця показуємо лише: <b className="text-ink">{categoryLabels.join(", ")}</b>
+            </p>
+          )}
+
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === "child" && childPhotos && childPhotos.length > 0 && (
               <p className="mb-2 text-[11px] text-ink-soft">
@@ -272,7 +291,11 @@ export function PhotoPicker({
               <p className="text-sm text-ink-soft">Завантажуємо фото…</p>
             ) : list.length === 0 ? (
               <p className="text-sm text-ink-soft">
-                {tab === "favorites" ? (
+                {tab === "favorites" && allFavorites.length > 0 ? (
+                  "Серед обраного немає фото, які підходять для цього місця. Оберіть у вкладці «Усі фото»."
+                ) : tab === "child" ? (
+                  "Серед знайдених фото немає таких, що підходять для цього місця. Перегляньте вкладку «Усі фото»."
+                ) : tab === "favorites" ? (
                   <>
                     Тут поки порожньо — познач фото сердечком{" "}
                     <Heart className="inline h-3 w-3 -translate-y-px fill-purple text-purple" /> в галереї або обери у
@@ -389,7 +412,7 @@ export function PhotoPicker({
           busy={childBusy}
           faces={options.map((o) => ({
             key: `${o.photoId}-${o.faceIndex}`,
-            imageUrl: [...(allPhotos ?? []), ...favorites].find((p) => p.id === o.photoId)?.url ?? undefined,
+            imageUrl: [...(classPhotos ?? []), ...allFavorites].find((p) => p.id === o.photoId)?.url ?? undefined,
             box: o.box,
           }))}
           onPick={(i) => chooseFace(options[i])}
