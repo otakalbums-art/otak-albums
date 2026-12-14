@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { Card, StatusChip } from "@otak/ui";
 import { createSupabaseServerClient } from "@otak/supabase/server";
 import { CreateClassForm } from "./create-class-form";
@@ -104,7 +105,7 @@ function ClassCards({ classes }: { classes: any[] }) {
                   <Baby className="h-3 w-3" /> садочок
                 </span>
               )}
-              {c.name}, {c.schools?.name}
+              {classTitle(c.schools?.name, c.name)}
             </div>
             <StatusCell status={c.status} />
           </div>
@@ -203,7 +204,7 @@ function ClassesTable({ classes }: { classes: any[] }) {
                     <Baby className="h-3 w-3" /> садочок
                   </span>
                 )}
-                {c.name}, {c.schools?.name}
+                {classTitle(c.schools?.name, c.name)}
               </td>
               <td className="px-3 py-2.5">{c.photos?.[0]?.count ?? 0}</td>
               <td className="px-3 py-2.5">

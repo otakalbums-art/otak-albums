@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { createSupabaseServerClient } from "@otak/supabase/server";
 import { ftpCredentialsForClass } from "@/lib/ftp-credentials";
 import { FtpControlPanel } from "./ftp-control-panel";
@@ -24,7 +25,7 @@ export default async function FtpImportPage() {
     id: c.id,
     name: c.name,
     schoolName: c.schools?.name ?? "",
-  }));
+  })).sort((a, b) => classTitle(a.schoolName, a.name).localeCompare(classTitle(b.schoolName, b.name), "uk", { numeric: true }));
 
   const credentialsByClassId = Object.fromEntries(
     classOptions.map((c) => [c.id, ftpCredentialsForClass(c.id)])

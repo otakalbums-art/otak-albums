@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, DualScroll } from "@otak/ui";
 import { GroupList, extraLabel } from "./group-list";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
-import { classChannel, groupForTime, groupSlots, type Question, type TimeGroup } from "@otak/supabase/cabinet";
+import { classTitle, classChannel, groupForTime, groupSlots, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 import { CalendarDays, CalendarX, ClipboardList, Clock, Images, Loader2, Lock, ShoppingBag, Users } from "lucide-react";
 import { redirectToLogin } from "@/lib/session-redirect";
 
@@ -109,8 +109,7 @@ export default function CabinetPage() {
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-lg font-bold">
-          {data.class.name}
-          {data.class.school ? `, ${data.class.school}` : ""}
+          {classTitle(data.class.school, data.class.name)}
         </h1>
         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-soft">
           <CalendarDays className="h-3.5 w-3.5" />

@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { createSupabaseServerClient } from "@otak/supabase";
 import { Card } from "@otak/ui";
 import { notFound } from "next/navigation";
@@ -21,7 +22,7 @@ export default async function ClassPhotosPage({ params }: { params: { classId: s
   if (!klass) notFound();
 
   return (
-    <Card title={`Фото — ${klass.name}, ${(klass as any).schools?.name ?? ""}`} menu={false}>
+    <Card title={`Фото — ${classTitle((klass as any).schools?.name, klass.name)}`} menu={false}>
       <PhotosGallery
         classId={klass.id}
         categories={(await loadPhotoCategories(createSupabaseServiceRoleClient())).map((c) => ({ key: c.key, label: c.label }))}

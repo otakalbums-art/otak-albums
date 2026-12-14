@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { Card } from "@otak/ui";
 import { createSupabaseServerClient } from "@otak/supabase/server";
 import { ChevronRight } from "lucide-react";
@@ -39,7 +40,7 @@ export default async function CrmIndexPage() {
             <tbody>
               {classes.map((c: any) => (
                 <tr key={c.id} className="border-b border-line">
-                  <td className="py-2.5">{c.name}, {c.schools?.name}</td>
+                  <td className="py-2.5">{classTitle(c.schools?.name, c.name)}</td>
                   <td className="text-ink-soft">{c.album_types?.name ?? "— не обрано —"}</td>
                   <td>{c.students?.length ?? 0}</td>
                   <td>

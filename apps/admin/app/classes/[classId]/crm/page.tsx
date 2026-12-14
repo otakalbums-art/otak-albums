@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from "@otak/supabase";
-import { parseQuestions, parseTimeGroups } from "@otak/supabase/cabinet";
+import { classTitle, parseQuestions, parseTimeGroups } from "@otak/supabase/cabinet";
 import { Card } from "@otak/ui";
 import { notFound } from "next/navigation";
 import { CrmGrid } from "./crm-grid";
@@ -31,7 +31,7 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
     .order("created_at");
 
   return (
-    <Card title={`CRM — ${klass.name}, ${(klass as any).schools?.name ?? ""}`} menu={false}>
+    <Card title={`CRM — ${classTitle((klass as any).schools?.name, klass.name)}`} menu={false}>
       <ClassSettingsPanel
         settings={{
           id: klass.id,
@@ -58,7 +58,7 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
       </p>
       <CrmGrid
         classId={klass.id}
-        title={`${klass.name}, ${(klass as any).schools?.name ?? ""}`}
+        title={classTitle((klass as any).schools?.name, klass.name)}
         shootDate={klass.shoot_date}
       />
     </Card>

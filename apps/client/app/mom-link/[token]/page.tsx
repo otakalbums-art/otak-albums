@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { PhotoTile } from "@otak/ui";
 import { notFound } from "next/navigation";
@@ -68,7 +69,7 @@ export default async function MomLinkPage({ params }: { params: { token: string 
   return (
     <div>
       <h1 className="text-lg font-bold">
-        Перегляд фото — {link.classes?.name}, {link.classes?.schools?.name}
+        Перегляд фото — {classTitle(link.classes?.schools?.name, link.classes?.name)}
       </h1>
       <p className="mt-1 text-sm text-ink-soft">
         Публічний перегляд без входу. Активний до{" "}

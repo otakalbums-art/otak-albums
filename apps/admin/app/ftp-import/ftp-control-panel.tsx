@@ -249,8 +249,8 @@ export function FtpControlPanel({
                       : "border-line bg-card text-ink hover:border-purple-soft"
                   }`}
                 >
+                  {c.schoolName && <span className="mr-1.5 font-normal text-ink-soft">{c.schoolName}</span>}
                   {c.name}
-                  <span className="ml-1.5 font-normal text-ink-soft">{c.schoolName}</span>
                 </button>
               ))}
             </div>

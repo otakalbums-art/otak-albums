@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { createSupabaseServerClient } from "@otak/supabase";
 import { Card } from "@otak/ui";
 import { notFound } from "next/navigation";
@@ -24,7 +25,7 @@ export default async function ClassUploadPage({ params }: { params: { classId: s
     .order("last_name");
 
   return (
-    <Card title={`Завантаження фото — ${klass.name}, ${(klass as any).schools?.name ?? ""}`} menu={false}>
+    <Card title={`Завантаження фото — ${classTitle((klass as any).schools?.name, klass.name)}`} menu={false}>
       <UploadForm
         classId={klass.id}
         students={students ?? []}

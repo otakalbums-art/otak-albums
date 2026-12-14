@@ -153,3 +153,8 @@ export function isSeniorClass(kind: string | null | undefined, name: string | nu
   const grade = Number(/^\s*(\d+)/.exec(name ?? "")?.[1]);
   return grade >= 9 && grade <= 11;
 }
+
+/** Підпис класу скрізь однаковий: спершу заклад, потім клас чи група — «ТЗОШ 7, 4А». */
+export function classTitle(schoolName: string | null | undefined, className: string | null | undefined) {
+  return [schoolName, className].filter(Boolean).join(", ");
+}

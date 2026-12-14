@@ -1,5 +1,6 @@
 "use client";
 
+import { classTitle } from "@otak/supabase/cabinet";
 import { useEffect, useRef, useState } from "react";
 import { downloadZip } from "client-zip";
 import { PhotoTile } from "@otak/ui";
@@ -277,7 +278,7 @@ export default function GalleryPage() {
     <div>
       <div className="mb-1 flex items-center justify-between gap-3">
         <h1 className="text-lg font-bold">
-          {classInfo ? `${classInfo.name}, ${classInfo.schoolName}` : "…"}
+          {classInfo ? classTitle(classInfo.schoolName, classInfo.name) : "…"}
         </h1>
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

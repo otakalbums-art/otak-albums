@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { Card, Donut, StatusChip } from "@otak/ui";
 import { createSupabaseServerClient } from "@otak/supabase/server";
 import { ftpStatus } from "@/lib/ftp-process-manager";
@@ -52,14 +53,14 @@ export default async function DashboardPage() {
     const studentsDone = realStudents.filter((s: any) => s.selection_confirmed_at).length;
     const staffTotal = (c.students ?? []).length - studentsTotal;
     return {
-      name: `${c.name}, ${c.schools?.name ?? ""}`,
+      name: classTitle(c.schools?.name, c.name),
       albumType: c.album_types?.name ?? "Без типу",
       studentsTotal,
       studentsDone,
       staffTotal,
       percent: studentsTotal ? Math.round((studentsDone / studentsTotal) * 100) : 0,
     };
-  });
+  }).sort((a, b) => a.name.localeCompare(b.name, "uk", { numeric: true }));
 
   const totalStudents = classProgress.reduce((s, c) => s + c.studentsTotal, 0);
   const totalStaff = classProgress.reduce((s, c) => s + c.staffTotal, 0);

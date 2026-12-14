@@ -1,5 +1,6 @@
 "use client";
 
+import { classTitle } from "@otak/supabase/cabinet";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button } from "@otak/ui";
@@ -52,7 +53,7 @@ export function LoginForm({ referralCode, className, schoolName }: { referralCod
         </div>
         <h1 className="mb-1.5 text-2xl font-bold">Ви отримали запрошення</h1>
         <p className="mb-5 text-[13.5px] text-ink-soft">
-          Клас {className}, {schoolName} — введіть прізвище та ім'я, щоб отримати доступ до фото свого класу.
+          {classTitle(schoolName, className)} — введіть прізвище та ім'я, щоб отримати доступ до фото свого класу.
         </p>
         <form onSubmit={handleSubmit}>
           <div className="mb-3.5">

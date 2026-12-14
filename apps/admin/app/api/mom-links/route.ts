@@ -1,3 +1,4 @@
+import { classTitle } from "@otak/supabase/cabinet";
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
@@ -30,16 +31,15 @@ export async function GET() {
     .select("id, name, schools(name)")
     .neq("status", "archived")
     .order("name");
-  // "Старша 1 — 33 садок": без назви закладу однакові класи різних шкіл не відрізнити.
-  const withSchool = (name: string, school?: string | null) => (school ? `${name} — ${school}` : name);
+  // "33 садок, Старша 1": без назви закладу однакові класи різних шкіл не відрізнити.
   const classes = (rawClasses ?? [])
-    .map((c: any) => ({ id: c.id, name: withSchool(c.name, c.schools?.name) }))
-    .sort((a, b) => a.name.localeCompare(b.name, "uk"));
+    .map((c: any) => ({ id: c.id, name: classTitle(c.schools?.name, c.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "uk", { numeric: true }));
 
   const mapped = (links ?? []).map((l: any) => ({
     id: l.id,
     token: l.token,
-    class_name: l.classes ? withSchool(l.classes.name, l.classes.schools?.name) : "—",
+    class_name: l.classes ? classTitle(l.classes.schools?.name, l.classes.name) : "—",
     hours: Math.max(1, Math.round((new Date(l.expires_at).getTime() - new Date(l.created_at).getTime()) / 3_600_000)),
     expires_at: l.expires_at,
     is_active: l.is_active,
