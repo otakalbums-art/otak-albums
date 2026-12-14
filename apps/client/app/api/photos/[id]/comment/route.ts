@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { notifyAdmins } from "@otak/push";
-import { broadcastClassChange } from "@otak/supabase/cabinet";
+import { broadcastClassChange, classTitle } from "@otak/supabase/cabinet";
 
 const MAX = 100;
 
@@ -19,7 +19,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, class_id, classes(id, name, status, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, first_name, last_name, class_id, classes(id, name, schools(name), status, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -65,7 +65,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     await notifyAdmins(supabase, {
       tab: "crm",
       title: before ? "Батьки змінили побажання до фото" : "Побажання до фото",
-      body: `${student.last_name} ${student.first_name} (${klass.name}), ${photo.filename}: «${comment}»`,
+      body: `${student.last_name} ${student.first_name} (${classTitle(klass.schools?.name, klass.name)}), ${photo.filename}: «${comment}»`,
       url: `/classes/${klass.id}/crm`,
     }).catch((err) => console.error("[push] photo comment:", err));
   }

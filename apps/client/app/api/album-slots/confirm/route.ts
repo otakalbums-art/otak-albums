@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loadVariants, slotCount } from "@otak/supabase/album-variants";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
+import { classTitle } from "@otak/supabase/cabinet";
 import { notifyAdmins } from "@otak/push";
 
 /**
@@ -16,7 +17,7 @@ export async function POST() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, classes(id, name, album_type_id, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, first_name, last_name, classes(id, name, schools(name), album_type_id, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
@@ -61,7 +62,7 @@ export async function POST() {
   notifyAdmins(supabase, {
     tab: "crm",
     title: "Підтверджено відбір",
-    body: `${student.last_name} ${student.first_name} (${klass?.name ?? "клас"}) підтвердила(в) відбір фото`,
+    body: `${student.last_name} ${student.first_name} (${classTitle(klass?.schools?.name, klass?.name) || "клас"}) підтвердила(в) відбір фото`,
     url: `/classes/${klass?.id}/crm`,
   }).catch((err) => console.error("[push] confirm notify:", err));
 

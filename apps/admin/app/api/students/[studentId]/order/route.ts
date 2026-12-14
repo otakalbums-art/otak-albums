@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { requireAdmin } from "@/lib/require-admin";
 import { broadcastStudentChange } from "@/lib/class-realtime";
+import { classTitle } from "@otak/supabase/cabinet";
 import { notifyAdmins } from "@otak/push";
 
 const STATUSES = ["not_ordered", "ordered", "partially_paid", "paid", "free"] as const;
@@ -42,7 +43,7 @@ export async function PUT(req: Request, { params }: { params: { studentId: strin
 
   const { data: student } = await service
     .from("students")
-    .select("id, first_name, last_name, order_status, order_amount, paid_amount, ordered_at, paid_at, album_variant_id, album_variants(price), classes(id, name, album_types(price))")
+    .select("id, first_name, last_name, order_status, order_amount, paid_amount, ordered_at, paid_at, album_variant_id, album_variants(price), classes(id, name, schools(name), album_types(price))")
     .eq("id", params.studentId)
     .maybeSingle();
   if (!student) return NextResponse.json({ error: "Учня не знайдено" }, { status: 404 });
@@ -78,7 +79,7 @@ export async function PUT(req: Request, { params }: { params: { studentId: strin
       tab: "crm",
       excludeAdminId: user.id,
       title: "Статус оплати змінився",
-      body: `${student.last_name} ${student.first_name} (${klass?.name ?? "клас"}): ${STATUS_LABEL[student.order_status] ?? student.order_status} → ${STATUS_LABEL[status] ?? status}`,
+      body: `${student.last_name} ${student.first_name} (${classTitle(klass?.schools?.name, klass?.name) || "клас"}): ${STATUS_LABEL[student.order_status] ?? student.order_status} → ${STATUS_LABEL[status] ?? status}`,
       url: `/classes/${klass?.id}/crm`,
     }).catch((err) => console.error("[push] order status notify:", err));
   }

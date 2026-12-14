@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
+import { classTitle } from "@otak/supabase/cabinet";
 import { notifyAdmins } from "@otak/push";
 
 /**
@@ -16,7 +17,7 @@ export async function GET(req: Request, { params }: { params: { token: string } 
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, session_token, first_login_at, classes(id, name, status)")
+    .select("id, first_name, last_name, session_token, first_login_at, classes(id, name, schools(name), status)")
     .eq("access_token", params.token)
     .maybeSingle();
 
@@ -38,7 +39,7 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     notifyAdmins(supabase, {
       tab: "crm",
       title: "Батьки відкрили кабінет",
-      body: `${student.last_name} ${student.first_name} (${klass.name}) — вперше за персональним посиланням`,
+      body: `${student.last_name} ${student.first_name} (${classTitle(klass.schools?.name, klass.name)}) — вперше за персональним посиланням`,
       url: `/classes/${klass.id}/crm`,
     }).catch((err) => console.error("[push] first-login notify:", err));
   }

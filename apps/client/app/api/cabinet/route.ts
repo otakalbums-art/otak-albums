@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { notifyAdmins } from "@otak/push";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { allSlots, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups } from "@otak/supabase/cabinet";
+import { allSlots, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups, classTitle } from "@otak/supabase/cabinet";
 import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
 
 /**
@@ -196,10 +196,10 @@ export async function PUT(req: Request) {
     if (newTime !== oldTime) {
       pushes.push(
         newTime === null
-          ? { title: "Батьки звільнили час", body: `${who} (${klass.name}) звільнили час ${oldTime}` }
+          ? { title: "Батьки звільнили час", body: `${who} (${classTitle(klass.schools?.name, klass.name)}) звільнили час ${oldTime}` }
           : oldTime
-            ? { title: "Батьки змінили час зйомки", body: `${who} (${klass.name}): ${oldTime} → ${newTime}` }
-            : { title: "Батьки обрали час зйомки", body: `${who} (${klass.name}) — ${newTime}` }
+            ? { title: "Батьки змінили час зйомки", body: `${who} (${classTitle(klass.schools?.name, klass.name)}): ${oldTime} → ${newTime}` }
+            : { title: "Батьки обрали час зйомки", body: `${who} (${classTitle(klass.schools?.name, klass.name)}) — ${newTime}` }
       );
     }
   }
@@ -220,7 +220,7 @@ export async function PUT(req: Request) {
       // Лише перше заповнення — без push на кожне виправлення відповіді.
       const filled = rows.filter((r) => r.answer.trim()).length;
       if (!answersBefore && filled) {
-        pushes.push({ title: "Батьки заповнили анкету", body: `${who} (${klass.name}) — відповідей: ${filled}` });
+        pushes.push({ title: "Батьки заповнили анкету", body: `${who} (${classTitle(klass.schools?.name, klass.name)}) — відповідей: ${filled}` });
       }
     }
   }

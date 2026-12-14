@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { notifyAdmins } from "@otak/push";
-import { broadcastClassChange } from "@otak/supabase/cabinet";
+import { broadcastClassChange, classTitle } from "@otak/supabase/cabinet";
 import { loadVariants, shiftedOrderAmount } from "@otak/supabase/album-variants";
 
 /**
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, album_variant_id, order_amount, classes(id, name, status, album_type_id, parent_editing_enabled)")
+    .select("id, first_name, last_name, album_variant_id, order_amount, classes(id, name, schools(name), status, album_type_id, parent_editing_enabled)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   await notifyAdmins(supabase, {
     tab: "crm",
     title: chosen ? `Замовлено: ${chosen.name}` : "Батьки скасували розширення альбому",
-    body: `${student.last_name} ${student.first_name} (${klass.name})${chosen ? ` — +${chosen.price} ₴` : " — тепер базовий альбом"}`,
+    body: `${student.last_name} ${student.first_name} (${classTitle(klass.schools?.name, klass.name)})${chosen ? ` — +${chosen.price} ₴` : " — тепер базовий альбом"}`,
     url: `/classes/${klass.id}/crm`,
   }).catch((err) => console.error("[push] album variant:", err));
 

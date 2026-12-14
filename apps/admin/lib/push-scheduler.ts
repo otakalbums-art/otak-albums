@@ -1,4 +1,5 @@
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
+import { classTitle } from "@otak/supabase/cabinet";
 import { notifyAdmins } from "@otak/push";
 
 /**
@@ -46,14 +47,14 @@ export async function checkMomLinks() {
   const [{ data: expiringSoon }, { data: expired }] = await Promise.all([
     supabase
       .from("mom_links")
-      .select("id, classes(name)")
+      .select("id, classes(name, schools(name))")
       .eq("is_active", true)
       .lt("expires_at", soonIso)
       .gt("expires_at", nowIso)
       .is("expiring_soon_notified_at", null),
     supabase
       .from("mom_links")
-      .select("id, classes(name)")
+      .select("id, classes(name, schools(name))")
       .is("expired_notified_at", null)
       .or(`is_active.eq.false,expires_at.lt.${nowIso}`),
   ]);
@@ -62,7 +63,7 @@ export async function checkMomLinks() {
     await notifyAdmins(supabase, {
       tab: "mom_links",
       title: "Посилання для мам скоро неактивне",
-      body: `Клас ${(link as any).classes?.name ?? ""} — посилання діє менш ніж 24 год, варто продовжити`,
+      body: `${classTitle((link as any).classes?.schools?.name, (link as any).classes?.name)} — посилання діє менш ніж 24 год, варто продовжити`,
       url: "/mom-links",
     });
     await supabase.from("mom_links").update({ expiring_soon_notified_at: new Date().toISOString() }).eq("id", link.id);
@@ -72,7 +73,7 @@ export async function checkMomLinks() {
     await notifyAdmins(supabase, {
       tab: "mom_links",
       title: "Посилання для мам неактивне",
-      body: `Клас ${(link as any).classes?.name ?? ""} — посилання вже не працює, створіть нове`,
+      body: `${classTitle((link as any).classes?.schools?.name, (link as any).classes?.name)} — посилання вже не працює, створіть нове`,
       url: "/mom-links",
     });
     await supabase.from("mom_links").update({ expired_notified_at: new Date().toISOString() }).eq("id", link.id);
