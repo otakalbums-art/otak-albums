@@ -20,6 +20,7 @@ type Row = {
 
 type CabinetData = {
   meId: string;
+  selectionLocked?: boolean;
   class: { id: string; name: string; school: string; shootDate: string | null; editingEnabled: boolean };
   timeGroups: TimeGroup[];
   slots: { time: string; groupId: string }[];
@@ -214,7 +215,7 @@ export default function CabinetPage() {
               className="flex items-center gap-2 rounded-[10px] bg-purple-pale px-3 py-2.5 text-[13px] font-semibold text-purple-deep hover:brightness-95"
             >
               <ClipboardList className="h-4 w-4 flex-shrink-0" />
-              <span className="flex-1">{canEdit ? "Заповнити анкету" : "Переглянути анкету"}</span>
+              <span className="flex-1">{canEdit && !data.selectionLocked ? "Заповнити анкету" : "Переглянути анкету"}</span>
               <span className="text-[11.5px] font-normal">
                 {data.questions.filter((q) => me.answers[q.key]?.trim()).length} з {data.questions.length}
               </span>

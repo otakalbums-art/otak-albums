@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
-import { loadVariants, slotCount } from "@otak/supabase/album-variants";
+import { missingSlots, SELECTION_LOCK_HOURS, selectionLock } from "@otak/supabase/album-variants";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { classTitle } from "@otak/supabase/cabinet";
+import { broadcastClassChange, classTitle } from "@otak/supabase/cabinet";
 import { notifyAdmins } from "@otak/push";
 
 /**
  * POST /api/album-slots/confirm — підтвердити відбір. Сервер сам
  * перевіряє, що кожен фото-слот типу альбому класу учня заповнений
- * (є хоч 1 фото) — не довіряємо лише клієнтській перевірці.
+ * — не довіряємо лише клієнтській перевірці. Через 24 год після
+ * підтвердження редагування закривається (selectionLock).
  */
 export async function POST() {
   const sessionToken = cookies().get("otak_session")?.value;
@@ -17,10 +18,12 @@ export async function POST() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, classes(id, name, schools(name), album_type_id, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, first_name, last_name, selection_confirmed_at, album_variant_id, classes(id, name, schools(name), album_type_id, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
+  // Повторне натискання не подовжує 24 години.
+  if (student.selection_confirmed_at) return NextResponse.json({ ok: true, ...selectionLock(student.selection_confirmed_at) });
   const lockedClass = (student as any).classes;
   if (lockedClass?.parent_gallery_enabled === false || lockedClass?.parent_editing_enabled === false) {
     return NextResponse.json({ error: "Вибір фото для альбому закритий" }, { status: 403 });
@@ -29,42 +32,34 @@ export async function POST() {
   const albumTypeId = (student as any).classes?.album_type_id;
   if (!albumTypeId) return NextResponse.json({ error: "Для класу не обрано тип альбому" }, { status: 400 });
 
-  const { data: allSlots } = await supabase
-    .from("album_type_slots")
-    .select("id, kind, label, max_photos")
-    .eq("album_type_id", albumTypeId)
-    .eq("kind", "photo");
   // Потрібні місця й кількість фото — за варіантом альбому дитини (0022).
-  const { data: me } = await supabase.from("students").select("album_variant_id").eq("id", student.id).single();
-  const { rows: variantRows } = await loadVariants(supabase, albumTypeId);
-  const need = new Map((allSlots ?? []).map((s: any) => [s.id, slotCount(s, me?.album_variant_id, variantRows)]));
-  const slots = (allSlots ?? []).filter((s: any) => (need.get(s.id) ?? 0) > 0);
-
-  const slotIds = (slots ?? []).map((s: any) => s.id);
-  const { data: filled } = slotIds.length
-    ? await supabase.from("student_slot_photos").select("slot_id").eq("student_id", student.id).in("slot_id", slotIds)
-    : { data: [] as any[] };
-
-  const filledCount = new Map<string, number>();
-  for (const f of filled ?? []) filledCount.set(f.slot_id, (filledCount.get(f.slot_id) ?? 0) + 1);
-  const missing = slots.filter((s: any) => (filledCount.get(s.id) ?? 0) < (need.get(s.id) ?? 1));
+  const missing = await missingSlots(supabase, student.id, albumTypeId, student.album_variant_id);
 
   if (missing.length > 0) {
     return NextResponse.json(
-      { error: `Заповніть усі слоти перед підтвердженням: ${missing.map((s: any) => s.label).join(", ")}` },
+      { error: `Заповніть усі слоти перед підтвердженням: ${missing.join(", ")}` },
       { status: 400 }
     );
   }
 
-  await supabase.from("students").update({ selection_confirmed_at: new Date().toISOString() }).eq("id", student.id);
+  const confirmedAt = new Date().toISOString();
+  const { data: updated, error } = await supabase
+    .from("students")
+    .update({ selection_confirmed_at: confirmedAt })
+    .eq("id", student.id)
+    .is("selection_confirmed_at", null)
+    .select("id");
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (!updated?.length) return NextResponse.json({ ok: true });
 
   const klass = (student as any).classes;
   notifyAdmins(supabase, {
     tab: "crm",
     title: "Підтверджено відбір",
-    body: `${student.last_name} ${student.first_name} (${classTitle(klass?.schools?.name, klass?.name) || "клас"}) підтвердила(в) відбір фото`,
+    body: `${student.last_name} ${student.first_name} (${classTitle(klass?.schools?.name, klass?.name) || "клас"}) підтвердила(в) відбір фото. Зміни можливі ще ${SELECTION_LOCK_HOURS} год, далі — в роботу`,
     url: `/classes/${klass?.id}/crm`,
   }).catch((err) => console.error("[push] confirm notify:", err));
+  await broadcastClassChange(klass.id);
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...selectionLock(confirmedAt) });
 }

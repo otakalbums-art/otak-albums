@@ -3,6 +3,7 @@ import { notifyAdmins } from "@otak/push";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { allSlots, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups, classTitle } from "@otak/supabase/cabinet";
+import { SELECTION_LOCKED_MESSAGE, selectionLock } from "@otak/supabase/album-variants";
 import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
 
 /**
@@ -23,19 +24,19 @@ async function currentStudent() {
   const { data } = await supabase
     .from("students")
     .select(
-      "id, class_id, classes(id, name, status, album_type_id, shoot_date, time_groups, parent_editing_enabled, parent_gallery_enabled, questions, schools(name))"
+      "id, class_id, selection_confirmed_at, classes(id, name, status, album_type_id, shoot_date, time_groups, parent_editing_enabled, parent_gallery_enabled, questions, schools(name))"
     )
     .eq("session_token", token)
     .maybeSingle();
   const klass = (data as any)?.classes;
   if (!data || !klass || klass.status === "archived") return null;
-  return { supabase, studentId: data.id as string, klass };
+  return { supabase, studentId: data.id as string, klass, locked: selectionLock(data.selection_confirmed_at).locked };
 }
 
 export async function GET() {
   const ctx = await currentStudent();
   if (!ctx) return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
-  const { supabase, studentId, klass } = ctx;
+  const { supabase, studentId, klass, locked } = ctx;
 
   const questions = parseQuestions(klass.questions);
   const timeGroups = parseTimeGroups(klass.time_groups);
@@ -143,6 +144,8 @@ export async function GET() {
       shootDate: klass.shoot_date,
       editingEnabled: klass.parent_editing_enabled,
     },
+    // Вибір передано в роботу: анкету лише переглядають (час зйомки змінювати можна).
+    selectionLocked: locked,
     timeGroups,
     slots,
     taken,
@@ -157,13 +160,16 @@ export async function GET() {
 export async function PUT(req: Request) {
   const ctx = await currentStudent();
   if (!ctx) return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
-  const { supabase, studentId, klass } = ctx;
+  const { supabase, studentId, klass, locked } = ctx;
 
   if (!klass.parent_editing_enabled) {
     return NextResponse.json({ error: "Редагування для групи закрите" }, { status: 403 });
   }
 
   const body = await req.json().catch(() => ({}));
+  if (locked && body.answers !== undefined) {
+    return NextResponse.json({ error: SELECTION_LOCKED_MESSAGE }, { status: 403 });
+  }
 
   // Для push адміну: хто, який час був, чи анкета вже заповнювалась.
   const [{ data: before }, { count: answersBefore }] = await Promise.all([

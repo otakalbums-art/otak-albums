@@ -10,10 +10,12 @@ import { redirectToLogin } from "@/lib/session-redirect";
  * Анкета дитини («Моя мрія», «Ким хочу стати»…) — питання класу з адмінки.
  * Раніше була в кабінеті; там лишилось посилання сюди (/album#anketa).
  */
-export function Questionnaire() {
+export function Questionnaire({ onBlankCount }: { onBlankCount?: (n: number) => void }) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [canEdit, setCanEdit] = useState(true);
+  // Збережене на сервері: скільки відповідей порожні, питає вікно підтвердження вибору.
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const [senior, setSenior] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
@@ -29,11 +31,16 @@ export function Questionnaire() {
         const data = await r.json();
         setQuestions(data.questions ?? []);
         setDrafts(data.answers ?? {});
+        setSaved(data.answers ?? {});
         setSenior(data.senior === true);
         setCanEdit(data.editingEnabled !== false);
       })
       .catch(() => setLoadFailed(true));
   }, []);
+
+  useEffect(() => {
+    onBlankCount?.(questions.filter((q) => !(saved[q.key] ?? "").trim()).length);
+  }, [questions, saved, onBlankCount]);
 
   // Анкета з'являється після завантаження, тож до #anketa прокручуємо самі.
   useEffect(() => {
@@ -52,6 +59,7 @@ export function Questionnaire() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error);
       }
+      setSaved(sent);
       setState("saved");
       setDirty(false);
     } catch (err) {

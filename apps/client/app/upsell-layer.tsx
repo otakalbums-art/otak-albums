@@ -106,8 +106,8 @@ export function UpsellLayer() {
           «{done}» додано до замовлення. Оберіть фото для нових місць у розділі{" "}
           <a href="/album" className="underline">
             «Сформувати альбом»
-          </a>
-          .
+          </a>{" "}
+          й підтвердьте вибір.
         </span>
         <button onClick={() => setDone(null)} aria-label="Закрити" className="rounded-full p-1 hover:bg-white/60">
           <X className="h-4 w-4" />

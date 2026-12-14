@@ -65,3 +65,34 @@ export function shiftedOrderAmount(
   if (orderAmount === null || orderAmount === undefined) return null;
   return Math.max(0, orderAmount - variantPrice(variants, fromId) + variantPrice(variants, toId));
 }
+
+/** Скільки після «Підтвердити вибір» батьки ще можуть щось змінити. Далі — в роботу. */
+export const SELECTION_LOCK_HOURS = 24;
+export const SELECTION_LOCKED_MESSAGE = "Вибір уже передано в роботу, зміни закриті. Якщо потрібно щось виправити, напишіть фотографу.";
+
+/**
+ * Коли закривається редагування для дитини: 24 год від підтвердження
+ * (students.selection_confirmed_at). null/false — ще не підтверджено.
+ * Перевіряють усі маршрути, де батьки змінюють вибір, анкету чи побажання.
+ */
+export function selectionLock(confirmedAt: string | null | undefined, now = Date.now()) {
+  if (!confirmedAt) return { locksAt: null, locked: false };
+  const at = new Date(confirmedAt).getTime() + SELECTION_LOCK_HOURS * 3_600_000;
+  return { locksAt: new Date(at).toISOString(), locked: now >= at };
+}
+
+/** Назви фото-місць, де в дитини фото менше, ніж треба за її варіантом альбому. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function missingSlots(supabase: any, studentId: string, albumTypeId: string, variantId: string | null | undefined) {
+  const [slotsRes, { rows }, filledRes] = await Promise.all([
+    supabase.from("album_type_slots").select("id, kind, label, max_photos").eq("album_type_id", albumTypeId).eq("kind", "photo"),
+    loadVariants(supabase, albumTypeId),
+    supabase.from("student_slot_photos").select("slot_id").eq("student_id", studentId),
+  ]);
+  if (slotsRes.error || filledRes.error) throw new Error((slotsRes.error ?? filledRes.error).message);
+  const filled = new Map<string, number>();
+  for (const f of filledRes.data ?? []) filled.set(f.slot_id, (filled.get(f.slot_id) ?? 0) + 1);
+  return ((slotsRes.data ?? []) as (SlotLike & { label: string })[])
+    .filter((s) => (filled.get(s.id) ?? 0) < slotCount(s, variantId, rows))
+    .map((s) => s.label);
+}

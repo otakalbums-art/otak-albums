@@ -5,12 +5,18 @@ import { Card, Button } from "@otak/ui";
 import { PhotoPicker } from "./photo-picker";
 import { Questionnaire } from "./questionnaire";
 import { redirectToLogin } from "@/lib/session-redirect";
-import { Check, CheckCircle2, EyeOff, Heart, Lock } from "lucide-react";
+import { Check, CheckCircle2, Clock, EyeOff, Heart, Lock } from "lucide-react";
 
 type Photo = { id: string; filename: string; url: string | null; previewUrl?: string };
 type Slot = { id: string; label: string; max_photos: number; sort_order: number; position_labels?: string[] };
 type Variant = { id: string; name: string; description: string | null; price: number };
 type TextSlot = { id: string; key: string; label: string };
+
+/** «15 грудня о 14:30» */
+function formatMoment(iso: string) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("uk-UA", { day: "numeric", month: "long" })} о ${d.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}`;
+}
 
 /**
  * "Сформувати альбом" — учень заповнює ті самі CRM-слоти (Портрет 1,
@@ -33,6 +39,10 @@ export default function AlbumPage() {
   // Уся галерея класу для вкладки «Усі фото» в пікері — тягнемо при першому відкритті.
   const [allPhotos, setAllPhotos] = useState<Photo[] | null>(null);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
+  // Після підтвердження змінювати можна ще 24 год (сервер: selectionLock), далі — в роботу.
+  const [lock, setLock] = useState<{ locksAt: string | null; locked: boolean }>({ locksAt: null, locked: false });
+  const [askConfirm, setAskConfirm] = useState(false);
+  const [blankAnswers, setBlankAnswers] = useState(0);
   // Перемикачі адміна: перегляд фото (приховує й вибрані) і редагування (замикає вибір).
   const [access, setAccess] = useState({ gallery: true, editing: true, fullscreen: true, childPhotos: false, senior: false });
   // Знайдені фото дитини — раз на відкриття сторінки, спільні для всіх місць альбому.
@@ -68,6 +78,7 @@ export default function AlbumPage() {
         setAssignments(data.assignments ?? {});
         setFavorites(data.favorites ?? []);
         setConfirmedAt(data.confirmedAt ?? null);
+        setLock({ locksAt: data.locksAt ?? null, locked: data.locked === true });
         setAccess({
           gallery: data.galleryEnabled !== false,
           editing: data.editingEnabled !== false,
@@ -143,8 +154,13 @@ export default function AlbumPage() {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error ?? "Не вдалося зберегти");
     }
+    const data = await res.json().catch(() => ({}));
     setPickerSlot(null);
-    setConfirmMessage(null);
+    setConfirmMessage(
+      data.confirmationReset
+        ? { type: "error", text: "Не всі місця заповнені, тому підтвердження знято. Оберіть фото й підтвердьте вибір ще раз." }
+        : null
+    );
     await refetch();
   }
 
@@ -172,11 +188,21 @@ export default function AlbumPage() {
     setConfirming(true);
     setConfirmMessage(null);
     const res = await fetch("/api/album-slots/confirm", { method: "POST" });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setConfirming(false);
-    setConfirmMessage(res.ok ? { type: "ok", text: "Відбір підтверджено — фотограф побачить саме ці фото." } : { type: "error", text: data.error ?? "Не вдалося підтвердити." });
+    setAskConfirm(false);
+    if (!res.ok) setConfirmMessage({ type: "error", text: data.error ?? "Не вдалося підтвердити." });
     if (res.ok) await refetch();
   }
+
+  // Час вийшов, поки сторінка відкрита, — одразу показуємо, що редагування закрите.
+  useEffect(() => {
+    if (!lock.locksAt || lock.locked) return;
+    const left = new Date(lock.locksAt).getTime() - Date.now();
+    if (left <= 0) return;
+    const timer = setTimeout(refetch, left + 2000);
+    return () => clearTimeout(timer);
+  }, [lock.locksAt, lock.locked]);
 
   if (slots === null) return <p className="text-sm text-ink-soft">Завантажуємо…</p>;
 
@@ -200,7 +226,7 @@ export default function AlbumPage() {
               </div>
             ))}
             {textError && <p className="mb-3 text-[12.5px] text-warn">{textError}</p>}
-            <Button type="submit" disabled={textStatus === "saving"} className="w-auto">
+            <Button type="submit" disabled={textStatus === "saving" || lock.locked} className="w-auto">
               {textStatus === "saving" ? (
                 "Зберігаємо…"
               ) : textStatus === "saved" ? (
@@ -245,7 +271,7 @@ export default function AlbumPage() {
         </div>
         {confirmedAt && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#E7F7EE] px-3 py-1.5 text-[11.5px] font-bold text-ok">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Підтверджено
+            <CheckCircle2 className="h-3.5 w-3.5" /> {lock.locked ? "Передано в роботу" : "Підтверджено"}
           </span>
         )}
       </div>
@@ -299,7 +325,9 @@ export default function AlbumPage() {
         !access.editing && (
           <p className="mb-4 flex items-start gap-2 rounded-[10px] bg-line/60 p-3.5 text-xs text-ink-soft">
             <Lock className="mt-px h-4 w-4 flex-shrink-0" />
-            Вибір фото для альбому закритий фотографом — зараз його можна лише переглянути.
+            {lock.locked
+              ? "Ваш вибір підтверджено й передано в роботу, тому редагування закрите. Якщо потрібно щось виправити, напишіть фотографу."
+              : "Вибір фото для альбому закритий фотографом — зараз його можна лише переглянути."}
           </p>
         )
       )}
@@ -351,9 +379,21 @@ export default function AlbumPage() {
       </div>
 
       <div className="mt-5">
-        <Button onClick={handleConfirm} disabled={!canPick || !allFilled || confirming} className="w-auto">
-          {confirming ? "Підтверджуємо…" : "Підтвердити відбір"}
-        </Button>
+        {confirmedAt && access.editing && lock.locksAt ? (
+          <p className="flex items-start gap-2 rounded-[10px] bg-[#E7F7EE] p-3.5 text-[13px] text-ok">
+            <Clock className="mt-px h-4 w-4 flex-shrink-0" />
+            <span>
+              <b>Вибір підтверджено.</b> Змінити фото, анкету чи побажання можна до <b>{formatMoment(lock.locksAt)}</b>. Після
+              цього редагування закриється, а фото й дані підуть у роботу.
+            </span>
+          </p>
+        ) : (
+          !confirmedAt && (
+            <Button onClick={() => setAskConfirm(true)} disabled={!canPick || !allFilled || confirming} className="w-auto">
+              Підтвердити вибір
+            </Button>
+          )
+        )}
         {canPick && !allFilled && <p className="mt-1.5 text-[11.5px] text-ink-soft">Заповни всі місця вище, щоб підтвердити.</p>}
         {confirmMessage && (
           <p className={`mt-2 text-[12.5px] font-semibold ${confirmMessage.type === "ok" ? "text-ok" : "text-warn"}`}>
@@ -361,6 +401,44 @@ export default function AlbumPage() {
           </p>
         )}
       </div>
+
+      {askConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => !confirming && setAskConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-card p-5 shadow-card"
+          >
+            <h3 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold">
+              <Clock className="h-5 w-5 text-purple" /> Підтвердити вибір?
+            </h3>
+            <div className="space-y-2 text-[13px] text-ink-soft">
+              <p>
+                Після підтвердження доступ до редагування закриється <b className="text-ink">через 24 години</b>, а фото й дані
+                будуть передані в роботу.
+              </p>
+              <p>Протягом цих 24 годин ще можна змінити фото, анкету та побажання до фото. Потім змінити їх самостійно не вийде.</p>
+              {blankAnswers > 0 && (
+                <p className="rounded-[10px] bg-purple-pale p-3 font-semibold text-purple-deep">
+                  В анкеті є порожні або незбережені відповіді: {blankAnswers}. Не забудьте заповнити й зберегти їх за цей час.
+                </p>
+              )}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" className="w-auto" onClick={() => setAskConfirm(false)} disabled={confirming}>
+                Ще перевірю
+              </Button>
+              <Button size="sm" className="w-auto" onClick={handleConfirm} disabled={confirming}>
+                {confirming ? "Підтверджуємо…" : "Підтвердити вибір"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pickerSlot && (
         <PhotoPicker
@@ -380,7 +458,7 @@ export default function AlbumPage() {
         />
       )}
 
-      <Questionnaire />
+      <Questionnaire onBlankCount={setBlankAnswers} />
 
       {textForm}
     </div>

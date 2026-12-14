@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { notifyAdmins } from "@otak/push";
 import { broadcastClassChange, classTitle } from "@otak/supabase/cabinet";
-import { loadVariants, shiftedOrderAmount } from "@otak/supabase/album-variants";
+import { loadVariants, SELECTION_LOCKED_MESSAGE, selectionLock, shiftedOrderAmount } from "@otak/supabase/album-variants";
 
 /**
  * POST /api/album-variant { variantId: string | null } — батьки обирають
@@ -18,11 +18,14 @@ export async function POST(req: Request) {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, album_variant_id, order_amount, classes(id, name, schools(name), status, album_type_id, parent_editing_enabled)")
+    .select("id, first_name, last_name, album_variant_id, order_amount, selection_confirmed_at, classes(id, name, schools(name), status, album_type_id, parent_editing_enabled)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
   if (!student || !klass || klass.status === "archived") return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
+  if (selectionLock(student.selection_confirmed_at).locked) {
+    return NextResponse.json({ error: SELECTION_LOCKED_MESSAGE }, { status: 403 });
+  }
   if (klass.parent_editing_enabled === false) {
     return NextResponse.json({ error: "Зміни для групи закриті — зверніться до фотографа" }, { status: 403 });
   }

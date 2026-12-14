@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadVariants, slotCount } from "@otak/supabase/album-variants";
+import { loadVariants, missingSlots, SELECTION_LOCKED_MESSAGE, selectionLock, slotCount } from "@otak/supabase/album-variants";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
@@ -10,9 +10,9 @@ import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
  *
  * Перевірки: слот — kind='photo' типу альбому класу учня; кожен photoId —
  * JPEG цього ж класу (не можна підсунути чуже фото);
- * не більше slot.max_photos. Будь-яка зміна скидає
- * students.selection_confirmed_at — підтверджений відбір мусить точно
- * відповідати тому, що учень явно затвердив.
+ * не більше slot.max_photos. Після підтвердження змінювати можна ще 24 год
+ * (selectionLock); зміна не подовжує цей час. Підтвердження знімається, лише
+ * якщо якесь місце лишилось незаповненим — у роботу таке віддавати не можна.
  */
 export async function PUT(req: Request, { params }: { params: { slotId: string } }) {
   const sessionToken = cookies().get("otak_session")?.value;
@@ -24,10 +24,13 @@ export async function PUT(req: Request, { params }: { params: { slotId: string }
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, album_variant_id, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, class_id, album_variant_id, selection_confirmed_at, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
+  if (selectionLock(student.selection_confirmed_at).locked) {
+    return NextResponse.json({ error: SELECTION_LOCKED_MESSAGE }, { status: 403 });
+  }
   const lockedClass = (student as any).classes;
   if (lockedClass?.parent_gallery_enabled === false || lockedClass?.parent_editing_enabled === false) {
     return NextResponse.json({ error: "Вибір фото для альбому закритий" }, { status: 403 });
@@ -76,7 +79,14 @@ export async function PUT(req: Request, { params }: { params: { slotId: string }
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  await supabase.from("students").update({ selection_confirmed_at: null }).eq("id", student.id);
+  let confirmationReset = false;
+  if (student.selection_confirmed_at) {
+    const missing = await missingSlots(supabase, student.id, slot.album_type_id, student.album_variant_id);
+    if (missing.length) {
+      await supabase.from("students").update({ selection_confirmed_at: null }).eq("id", student.id);
+      confirmationReset = true;
+    }
+  }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, confirmationReset });
 }

@@ -14,7 +14,7 @@ function money(v: unknown): number | null | "invalid" {
 
 /**
  * PATCH /api/students/[studentId] — час зйомки, завдаток, доплата.
- * Body (усі необов'язкові): { shootTime: "HH:MM" | null, depositAmount, extraPaymentAmount }
+ * Body (усі необов'язкові): { shootTime: "HH:MM" | null, depositAmount, extraPaymentAmount, reopenSelection: true }
  * Адмін може поставити будь-який час (не лише зі слотів), але не той, що вже
  * зайнятий іншою дитиною цього класу. "Внесено" = завдаток + доплата
  * рахує тригер у БД (supabase/migrations/0013_parent_cabinet.sql).
@@ -39,6 +39,9 @@ export async function PATCH(req: Request, { params }: { params: { studentId: str
     if (v === "invalid") return NextResponse.json({ error: "Невірна сума" }, { status: 400 });
     update[column] = v;
   }
+
+  // Знову дати батькам редагувати: вони мають підтвердити вибір ще раз (і знову 24 год).
+  if (body.reopenSelection === true) update.selection_confirmed_at = null;
 
   const service = createSupabaseServiceRoleClient();
 

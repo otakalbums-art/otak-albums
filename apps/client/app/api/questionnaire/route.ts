@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { selectionLock } from "@otak/supabase/album-variants";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { isSeniorClass, parseQuestions } from "@otak/supabase/cabinet";
 
@@ -13,7 +14,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, classes(name, kind, status, questions, parent_editing_enabled)")
+    .select("id, selection_confirmed_at, classes(name, kind, status, questions, parent_editing_enabled)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -30,6 +31,6 @@ export async function GET() {
     questions: parseQuestions(klass.questions),
     answers: Object.fromEntries((rows ?? []).map((r) => [r.question_key, r.answer])),
     senior: isSeniorClass(klass.kind, klass.name),
-    editingEnabled: klass.parent_editing_enabled !== false,
+    editingEnabled: klass.parent_editing_enabled !== false && !selectionLock(student.selection_confirmed_at).locked,
   });
 }

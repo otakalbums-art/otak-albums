@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { SELECTION_LOCKED_MESSAGE, selectionLock } from "@otak/supabase/album-variants";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 
 /**
@@ -19,7 +20,7 @@ async function getStudentAndAllowedSlots() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, classes(album_type_id)")
+    .select("id, class_id, selection_confirmed_at, classes(album_type_id)")
     .eq("session_token", sessionToken)
     .single();
 
@@ -57,6 +58,10 @@ export async function POST(req: Request) {
   const ctx = await getStudentAndAllowedSlots();
   if (!ctx) return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
   const { supabase, student, slots } = ctx;
+
+  if (selectionLock(student.selection_confirmed_at).locked) {
+    return NextResponse.json({ error: SELECTION_LOCKED_MESSAGE }, { status: 403 });
+  }
 
   const { answers } = await req.json();
   if (!answers || typeof answers !== "object") {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
+import { missingSlots, selectionLock } from "@otak/supabase/album-variants";
 import { requireAdmin } from "@/lib/require-admin";
 import { broadcastStudentChange } from "@/lib/class-realtime";
 
@@ -22,7 +23,7 @@ export async function PUT(req: Request, { params }: { params: { studentId: strin
   // інакше можна було б випадково прив'язати фото-слот іншого типу альбому.
   const { data: student } = await service
     .from("students")
-    .select("id, classes(album_type_id)")
+    .select("id, selection_confirmed_at, album_variant_id, classes(album_type_id)")
     .eq("id", params.studentId)
     .maybeSingle();
   if (!student) return NextResponse.json({ error: "Учня не знайдено" }, { status: 404 });
@@ -51,9 +52,13 @@ export async function PUT(req: Request, { params }: { params: { studentId: strin
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  // Адмін втрутився в слот — раніше підтверджений учнем відбір міг більше
-  // не відповідати тому, що учень бачив на екрані, коли тиснув "Підтвердити".
-  await service.from("students").update({ selection_confirmed_at: null }).eq("id", params.studentId);
+  // Правка адміна не знімає підтвердження: інакше батькам знову відкрилось би
+  // редагування вже переданого в роботу. Виняток — ще не минуло 24 год, а місце
+  // лишилось незаповненим: тоді батьки мають дообрати й підтвердити.
+  if (student.selection_confirmed_at && !selectionLock(student.selection_confirmed_at).locked) {
+    const missing = await missingSlots(service, params.studentId, slot.album_type_id, student.album_variant_id);
+    if (missing.length) await service.from("students").update({ selection_confirmed_at: null }).eq("id", params.studentId);
+  }
 
   await broadcastStudentChange(params.studentId);
   return NextResponse.json({ ok: true });

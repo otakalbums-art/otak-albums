@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
 import { groupForTime, isSeniorClass, parseTimeGroups } from "@otak/supabase/cabinet";
-import { loadVariants } from "@otak/supabase/album-variants";
+import { loadVariants, selectionLock } from "@otak/supabase/album-variants";
 
 /** Київський час «2026-12-08» + «13:42» -> момент у UTC. */
 function kyivToDate(date: string, time: string) {
@@ -29,7 +29,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, album_variant_id, class_id, classes(name, kind, album_type_id, shoot_date, time_groups, parent_editing_enabled, status)")
+    .select("id, album_variant_id, class_id, selection_confirmed_at, classes(name, kind, album_type_id, shoot_date, time_groups, parent_editing_enabled, status)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -70,7 +70,7 @@ export async function GET() {
       imageUrl: v.image_path ? urlByPath.get(v.image_path) ?? null : null,
     })),
     currentVariantId: student.album_variant_id,
-    editingEnabled: klass.parent_editing_enabled !== false,
+    editingEnabled: klass.parent_editing_enabled !== false && !selectionLock(student.selection_confirmed_at).locked,
     studentId: student.id,
     senior: isSeniorClass(klass.kind, klass.name),
   });

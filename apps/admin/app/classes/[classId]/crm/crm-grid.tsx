@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { PhotoPicker } from "./photo-picker";
 import { DualScroll } from "@otak/ui";
-import { frameNumber, slotCount, type AlbumVariant, type VariantSlotRow } from "@otak/supabase/album-variants";
+import { frameNumber, selectionLock, slotCount, type AlbumVariant, type VariantSlotRow } from "@otak/supabase/album-variants";
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
 import { ImportStudents } from "./import-students";
-import { Camera, Check, Clock, FileText, Gift, Link2, MessageSquare, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
+import { Camera, Check, Clock, FileText, Gift, Link2, Lock, MessageSquare, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classChannel, groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 
@@ -408,6 +408,37 @@ function TimeCell({
       )}
       {error && <span className="max-w-[140px] text-[10px] font-semibold leading-tight text-warn">{error}</span>}
     </div>
+  );
+}
+
+/**
+ * Вибір підтверджено: 24 год батьки ще можуть змінювати (до якого часу — в
+ * підписі), далі «В роботі». Натискання — знову відкрити редагування дитині.
+ */
+function ConfirmedBadge({ confirmedAt, onReopen }: { confirmedAt: string; onReopen: () => void }) {
+  const { locksAt, locked } = selectionLock(confirmedAt);
+  const short = (iso: string) =>
+    new Date(iso).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return (
+    <button
+      onClick={() => {
+        if (
+          confirm(
+            "Зняти підтвердження й знову відкрити редагування для цієї дитини?\n\nБатьки зможуть змінити фото й анкету, потім мають підтвердити вибір ще раз — і знову матимуть 24 години на зміни."
+          )
+        )
+          onReopen();
+      }}
+      title={`Підтверджено ${short(confirmedAt)}. ${
+        locked ? "Редагування для батьків закрите." : `Батьки можуть змінювати до ${short(locksAt!)}.`
+      } Натисніть, щоб знову відкрити редагування.`}
+      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold hover:underline ${
+        locked ? "bg-purple-pale text-purple-deep" : "bg-[#E7F7EE] text-ok"
+      }`}
+    >
+      {locked ? <Lock className="h-2.5 w-2.5" /> : <Check className="h-2.5 w-2.5" />}
+      {locked ? "В роботі" : `Підтверджено · зміни до ${short(locksAt!)}`}
+    </button>
   );
 }
 
@@ -813,9 +844,10 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                       </span>
                     )}
                     {student.selection_confirmed_at && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E7F7EE] px-1.5 py-0.5 text-[10px] font-bold text-ok">
-                        <Check className="h-2.5 w-2.5" /> відбір підтверджено
-                      </span>
+                      <ConfirmedBadge
+                        confirmedAt={student.selection_confirmed_at}
+                        onReopen={() => patchStudent(student.id, { reopenSelection: true })}
+                      />
                     )}
                   </div>
                 </div>
@@ -1019,12 +1051,12 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
               <td className="whitespace-nowrap pr-5">
                 <ProgressBar done={progressByStudent.get(student.id)?.done ?? 0} total={progressByStudent.get(student.id)?.total ?? slots.length} />
                 {student.selection_confirmed_at && (
-                  <span
-                    className="mt-1 inline-flex items-center gap-0.5 rounded-full bg-[#E7F7EE] px-1.5 py-0.5 text-[9.5px] font-bold text-ok"
-                    title={`Учень підтвердив відбір ${new Date(student.selection_confirmed_at).toLocaleString("uk-UA")}`}
-                  >
-                    <Check className="h-2.5 w-2.5" /> Підтвердив
-                  </span>
+                  <div className="mt-1">
+                    <ConfirmedBadge
+                      confirmedAt={student.selection_confirmed_at}
+                      onReopen={() => patchStudent(student.id, { reopenSelection: true })}
+                    />
+                  </div>
                 )}
               </td>
               )}

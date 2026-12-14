@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadVariants, slotCount } from "@otak/supabase/album-variants";
+import { loadVariants, selectionLock, slotCount } from "@otak/supabase/album-variants";
 import { isSeniorClass } from "@otak/supabase/cabinet";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
@@ -31,7 +31,9 @@ export async function GET() {
   const albumTypeId = klass?.album_type_id;
   // Перемикачі адміна: перегляд фото (приховує і вибрані фото) і редагування (замикає вибір).
   const galleryEnabled = klass?.parent_gallery_enabled !== false;
-  const editingEnabled = klass?.parent_editing_enabled !== false;
+  // Через 24 год після підтвердження вибір передано в роботу — редагування закрите.
+  const lock = selectionLock(student.selection_confirmed_at);
+  const editingEnabled = klass?.parent_editing_enabled !== false && !lock.locked;
   if (!albumTypeId) {
     return NextResponse.json({ slots: [], assignments: {}, favorites: [], confirmedAt: null, galleryEnabled, editingEnabled });
   }
@@ -65,6 +67,7 @@ export async function GET() {
       assignments: {},
       favorites: [],
       confirmedAt: student.selection_confirmed_at,
+      ...lock,
       galleryEnabled,
       editingEnabled,
       ...variantInfo,
@@ -123,6 +126,7 @@ export async function GET() {
     assignments,
     favorites,
     confirmedAt: student.selection_confirmed_at,
+    ...lock,
     galleryEnabled,
     editingEnabled,
     // Завантаження вимкнено адміном — без перегляду на весь екран, як у галереї.
