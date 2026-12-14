@@ -5,7 +5,8 @@ import { Card, DualScroll } from "@otak/ui";
 import { GroupList, extraLabel } from "./group-list";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classTitle, classChannel, groupForTime, groupSlots, type Question, type TimeGroup } from "@otak/supabase/cabinet";
-import { CalendarDays, CalendarX, ClipboardList, Clock, Images, Loader2, Lock, ShoppingBag, Users } from "lucide-react";
+import { NameEditor } from "./name-editor";
+import { Pencil, CalendarDays, CalendarX, ClipboardList, Clock, Images, Loader2, Lock, ShoppingBag, Users } from "lucide-react";
 import { redirectToLogin } from "@/lib/session-redirect";
 
 type Row = {
@@ -20,6 +21,7 @@ type Row = {
 
 type CabinetData = {
   meId: string;
+  myName: { firstName: string; lastName: string };
   selectionLocked?: boolean;
   class: { id: string; name: string; school: string; shootDate: string | null; editingEnabled: boolean };
   timeGroups: TimeGroup[];
@@ -53,6 +55,7 @@ export default function CabinetPage() {
   const [data, setData] = useState<CabinetData | null>(null);
   const [timeBusy, setTimeBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState(false);
 
   async function load() {
     const res = await fetch("/api/cabinet", { cache: "no-store" });
@@ -126,7 +129,34 @@ export default function CabinetPage() {
       )}
 
       {me && (
-        <Card title={me.name} menu={false}>
+        <Card
+          title={
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {me.name}
+              {canEdit && !data.selectionLocked && !editingName && (
+                <button
+                  onClick={() => setEditingName(true)}
+                  className="inline-flex items-center gap-1 rounded-full bg-purple-pale px-2.5 py-1 text-[11.5px] font-semibold text-purple-deep hover:brightness-95"
+                >
+                  <Pencil className="h-3 w-3" /> Змінити ім&apos;я
+                </button>
+              )}
+            </span>
+          }
+          menu={false}
+        >
+          {editingName && canEdit && !data.selectionLocked && (
+            <NameEditor
+              firstName={data.myName.firstName}
+              lastName={data.myName.lastName}
+              onSave={async (name) => {
+                const err = await put({ name });
+                if (!err) await load();
+                return err;
+              }}
+              onClose={() => setEditingName(false)}
+            />
+          )}
           {/* Час зйомки */}
           {!me.staffRole && (
             <div className="mb-4">

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { notifyAdmins } from "@otak/push";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { allSlots, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups, classTitle } from "@otak/supabase/cabinet";
+import { allSlots, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups, classTitle, cleanPersonName, NAME_ERROR, NAME_TAKEN_ERROR } from "@otak/supabase/cabinet";
 import { SELECTION_LOCKED_MESSAGE, selectionLock } from "@otak/supabase/album-variants";
 import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
 
@@ -11,7 +11,7 @@ import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
  *
  * GET  /api/cabinet — дані групи: усі діти (лише перегляд), часові слоти,
  *                     анкета, фото-слоти альбому (якщо тип альбому обрано).
- * PUT  /api/cabinet — змінити ЛИШЕ свої дані: { shootTime?: "HH:MM" | null, answers?: {key: text} }.
+ * PUT  /api/cabinet — змінити ЛИШЕ свої дані: { shootTime?: "HH:MM" | null, answers?: {key: text}, name?: {firstName, lastName} }.
  *
  * Авторизація: otak_session cookie -> students.session_token (як і решта
  * клієнтських API). Завдаток/доплату батьки не бачать.
@@ -133,10 +133,12 @@ export async function GET() {
     ],
   }));
 
+  const mine = (students ?? []).find((s) => s.id === studentId);
   const taken = Object.fromEntries(rows.filter((r) => r.shootTime).map((r) => [r.shootTime!, r.id]));
 
   return NextResponse.json({
     meId: studentId,
+    myName: { firstName: mine?.first_name ?? "", lastName: mine?.last_name ?? "" },
     class: {
       id: klass.id,
       name: klass.name,
@@ -167,7 +169,7 @@ export async function PUT(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  if (locked && body.answers !== undefined) {
+  if (locked && (body.answers !== undefined || body.name !== undefined)) {
     return NextResponse.json({ error: SELECTION_LOCKED_MESSAGE }, { status: 403 });
   }
 
@@ -183,6 +185,26 @@ export async function PUT(req: Request) {
   const who = before ? `${before.last_name} ${before.first_name}` : "Дитина";
   const oldTime = hhmm(before?.shoot_time ?? null);
   const pushes: { title: string; body: string }[] = [];
+
+  if (body.name !== undefined) {
+    const firstName = cleanPersonName(body.name?.firstName);
+    const lastName = cleanPersonName(body.name?.lastName);
+    if (!firstName || !lastName) return NextResponse.json({ error: NAME_ERROR }, { status: 400 });
+    if (firstName !== before?.first_name || lastName !== before?.last_name) {
+      const { error } = await supabase
+        .from("students")
+        .update({ first_name: firstName, last_name: lastName })
+        .eq("id", studentId);
+      if (error) {
+        const taken = error.code === "23505";
+        return NextResponse.json({ error: taken ? NAME_TAKEN_ERROR : error.message }, { status: taken ? 409 : 400 });
+      }
+      pushes.push({
+        title: "Батьки змінили ім'я дитини",
+        body: `${who} → ${lastName} ${firstName} (${classTitle(klass.schools?.name, klass.name)})`,
+      });
+    }
+  }
 
   if (body.shootTime !== undefined) {
     const slots = allSlots(parseTimeGroups(klass.time_groups)).map((s) => s.time);

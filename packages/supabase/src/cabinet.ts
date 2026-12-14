@@ -158,3 +158,14 @@ export function isSeniorClass(kind: string | null | undefined, name: string | nu
 export function classTitle(schoolName: string | null | undefined, className: string | null | undefined) {
   return [schoolName, className].filter(Boolean).join(", ");
 }
+
+/**
+ * Прізвище чи ім'я, введене вручну: без зайвих пробілів, лише літери, апостроф,
+ * дефіс, крапка. null — порожнє, задовге або з недозволеними символами.
+ */
+export function cleanPersonName(value: unknown) {
+  const name = String(value ?? "").replace(/\s+/g, " ").trim();
+  return name.length <= 60 && /^\p{L}[\p{L}\p{M}'’ʼ`.\- ]*$/u.test(name) ? name : null;
+}
+export const NAME_ERROR = "Вкажіть прізвище та ім'я: лише літери, апостроф і дефіс";
+export const NAME_TAKEN_ERROR = "У класі вже є дитина з таким прізвищем та ім'ям";

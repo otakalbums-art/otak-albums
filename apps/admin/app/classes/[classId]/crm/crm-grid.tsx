@@ -7,7 +7,7 @@ import { frameNumber, selectionLock, slotCount, type AlbumVariant, type VariantS
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
 import { ImportStudents } from "./import-students";
-import { Camera, Check, Clock, FileText, Gift, Link2, Lock, MessageSquare, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
+import { Camera, Check, Clock, FileText, Gift, Link2, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classChannel, groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 
@@ -152,6 +152,72 @@ function TextCell({
         </span>
       )}
     </button>
+  );
+}
+
+/** Прізвище та ім'я — олівець відкриває виправлення (те саме батьки можуть зробити в кабінеті). */
+function NameCell({
+  student,
+  onSave,
+}: {
+  student: { first_name: string; last_name: string };
+  onSave: (firstName: string, lastName: string) => Promise<string | null>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [last, setLast] = useState("");
+  const [first, setFirst] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!editing) {
+    return (
+      <>
+        {student.last_name} {student.first_name}
+        <button
+          onClick={() => {
+            setLast(student.last_name);
+            setFirst(student.first_name);
+            setError(null);
+            setEditing(true);
+          }}
+          aria-label={`Змінити ім'я: ${student.last_name} ${student.first_name}`}
+          title="Змінити прізвище та ім'я"
+          className="ml-1 inline-flex p-1 align-middle text-ink-soft hover:text-purple"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+      </>
+    );
+  }
+
+  const input =
+    "w-full rounded-[7px] border border-line bg-page px-2 py-1 text-[12.5px] font-normal outline-none focus:border-purple focus:bg-white";
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError(null);
+        const err = await onSave(first, last);
+        setSaving(false);
+        if (err) setError(err);
+        else setEditing(false);
+      }}
+      onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+      className="flex min-w-[170px] max-w-[260px] flex-col gap-1"
+    >
+      <input autoFocus value={last} maxLength={60} onChange={(e) => setLast(e.target.value)} placeholder="Прізвище" aria-label="Прізвище" className={input} />
+      <input value={first} maxLength={60} onChange={(e) => setFirst(e.target.value)} placeholder="Ім'я" aria-label="Ім'я" className={input} />
+      {error && <span className="whitespace-normal text-[11px] font-semibold text-warn">{error}</span>}
+      <span className="flex gap-2.5">
+        <button type="submit" disabled={saving || !last.trim() || !first.trim()} className="text-[11.5px] font-bold text-purple hover:underline disabled:opacity-50">
+          {saving ? "…" : "Зберегти"}
+        </button>
+        <button type="button" onClick={() => setEditing(false)} className="text-[11.5px] font-normal text-ink-soft hover:underline">
+          Скасувати
+        </button>
+      </span>
+    </form>
   );
 }
 
@@ -829,7 +895,10 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                 <span className="mt-1 w-5 text-[12px] text-ink-soft">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-bold leading-snug">
-                    {student.last_name} {student.first_name}
+                    <NameCell
+                      student={student}
+                      onSave={(firstName, lastName) => patchStudent(student.id, { firstName, lastName })}
+                    />
                     {student.staff_role && (
                       <span className="ml-1.5 rounded-full bg-line px-1.5 py-0.5 align-middle text-[9.5px] font-bold text-ink-soft">
                         {student.staff_role}
@@ -1031,7 +1100,10 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   onSave={(next) => patchStudent(student.id, { shootTime: next })} />
               </td>
               <td className="whitespace-nowrap pl-4 pr-5 font-semibold">
-                {student.last_name} {student.first_name}
+                <NameCell
+                  student={student}
+                  onSave={(firstName, lastName) => patchStudent(student.id, { firstName, lastName })}
+                />
                 {student.staff_role && (
                   <span className="ml-1.5 rounded-full bg-line px-1.5 py-0.5 text-[9.5px] font-bold text-ink-soft">
                     {student.staff_role}

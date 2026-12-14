@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { loadVariants, shiftedOrderAmount } from "@otak/supabase/album-variants";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
+import { cleanPersonName, NAME_ERROR, NAME_TAKEN_ERROR } from "@otak/supabase/cabinet";
 import { requireAdmin } from "@/lib/require-admin";
 import { broadcastClassChange } from "@/lib/class-realtime";
 
@@ -13,8 +14,8 @@ function money(v: unknown): number | null | "invalid" {
 }
 
 /**
- * PATCH /api/students/[studentId] — час зйомки, завдаток, доплата.
- * Body (усі необов'язкові): { shootTime: "HH:MM" | null, depositAmount, extraPaymentAmount, reopenSelection: true }
+ * PATCH /api/students/[studentId] — ім'я, час зйомки, завдаток, доплата.
+ * Body (усі необов'язкові): { firstName + lastName, shootTime: "HH:MM" | null, depositAmount, extraPaymentAmount, reopenSelection: true }
  * Адмін може поставити будь-який час (не лише зі слотів), але не той, що вже
  * зайнятий іншою дитиною цього класу. "Внесено" = завдаток + доплата
  * рахує тригер у БД (supabase/migrations/0013_parent_cabinet.sql).
@@ -29,6 +30,13 @@ export async function PATCH(req: Request, { params }: { params: { studentId: str
   if (body.shootTime !== undefined) {
     if (body.shootTime && !TIME_RE.test(body.shootTime)) return NextResponse.json({ error: "Невірний час" }, { status: 400 });
     update.shoot_time = body.shootTime || null;
+  }
+  if (body.firstName !== undefined || body.lastName !== undefined) {
+    const firstName = cleanPersonName(body.firstName);
+    const lastName = cleanPersonName(body.lastName);
+    if (!firstName || !lastName) return NextResponse.json({ error: NAME_ERROR }, { status: 400 });
+    update.first_name = firstName;
+    update.last_name = lastName;
   }
   for (const [field, column] of [
     ["depositAmount", "deposit_amount"],
@@ -71,6 +79,7 @@ export async function PATCH(req: Request, { params }: { params: { studentId: str
     .single();
 
   if (error) {
+    if (error.code === "23505" && update.first_name) return NextResponse.json({ error: NAME_TAKEN_ERROR }, { status: 409 });
     if (error.code === "23505") {
       const { data: me } = await service.from("students").select("class_id").eq("id", params.studentId).single();
       const { data: other } = me
