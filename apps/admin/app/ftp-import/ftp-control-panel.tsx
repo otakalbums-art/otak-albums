@@ -6,7 +6,7 @@ import { AlertTriangle, Camera, Check, Copy, Loader2 } from "lucide-react";
 import { CategoryIcon } from "@/lib/photo-categories";
 import { TransferProgress, type TransferStats } from "./transfer-progress";
 
-type ClassOption = { id: string; name: string; schoolName: string };
+import { ClassSelect, type ClassOption } from "./class-select";
 type Creds = { username: string; password: string };
 
 /** Іконка + назва категорії (перейменування — на сторінці «Класи та групи» → «Категорії фото»). */
@@ -237,23 +237,8 @@ export function FtpControlPanel({
         </Card>
       ) : (
         <>
-          <Card title="Оберіть клас" menu={false}>
-            <div className="flex flex-wrap gap-2">
-              {classes.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setSelectedClassId(c.id)}
-                  className={`rounded-[10px] border-[1.5px] px-4 py-2.5 text-[13px] font-bold transition-colors ${
-                    selectedClassId === c.id
-                      ? "border-purple bg-purple-pale text-purple-deep"
-                      : "border-line bg-card text-ink hover:border-purple-soft"
-                  }`}
-                >
-                  {c.schoolName && <span className="mr-1.5 font-normal text-ink-soft">{c.schoolName}</span>}
-                  {c.name}
-                </button>
-              ))}
-            </div>
+          <Card title="Клас" menu={false}>
+            <ClassSelect classes={classes} selectedId={selectedClassId} onSelect={setSelectedClassId} />
           </Card>
 
           {creds && (

@@ -17,7 +17,7 @@ export default async function FtpImportPage() {
   const supabase = createSupabaseServerClient();
   const { data: classes } = await supabase
     .from("classes")
-    .select("id, name, schools(name)")
+    .select("id, name, kind, shoot_date, schools(name)")
     .neq("status", "archived")
     .order("name");
 
@@ -25,6 +25,8 @@ export default async function FtpImportPage() {
     id: c.id,
     name: c.name,
     schoolName: c.schools?.name ?? "",
+    kind: c.kind === "kindergarten" ? ("kindergarten" as const) : ("school" as const),
+    shootDate: (c.shoot_date as string | null) ?? null,
   })).sort((a, b) => classTitle(a.schoolName, a.name).localeCompare(classTitle(b.schoolName, b.name), "uk", { numeric: true }));
 
   const credentialsByClassId = Object.fromEntries(
