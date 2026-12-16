@@ -7,7 +7,7 @@ import { frameNumber, selectionLock, slotCount, type AlbumVariant, type VariantS
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
 import { ImportStudents } from "./import-students";
-import { Camera, Check, Clock, FileText, Gift, Link2, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
+import { Camera, Check, FileText, Gift, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classChannel, groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 
@@ -508,25 +508,6 @@ function ConfirmedBadge({ confirmedAt, onReopen }: { confirmedAt: string; onReop
   );
 }
 
-/** Копіює персональне посилання кабінету дитини. */
-function PersonalLinkButton({ token }: { token: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      onClick={async () => {
-        await navigator.clipboard.writeText(`${SITE_URL}/k/${token}`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-      title="Скопіювати персональне посилання для батьків"
-      className="ml-1.5 inline-flex items-center gap-0.5 rounded-full border border-line bg-page px-1.5 py-0.5 text-[10px] font-semibold text-purple hover:border-purple"
-    >
-      {copied ? <Check className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}
-      {copied ? "Скопійовано" : "Посилання"}
-    </button>
-  );
-}
-
 /** Додаткові послуги дитини: чипи «Назва ×N» + додавання з каталогу. */
 function OptionsCell({
   value,
@@ -721,8 +702,8 @@ function AddStudentRow({
   }
   return (
     <tr className="border-b border-line bg-page/60">
-      <td className="py-2 pr-2 text-ink-soft">+</td>
-      <td className="pr-3" colSpan={2}>
+      <td className="sticky left-0 z-10 w-9 min-w-[2.25rem] bg-card bg-page py-2 pl-2 pr-2 text-ink-soft">+</td>
+      <td className="sticky left-9 z-10 bg-page pr-3">
         {form}
       </td>
       <td colSpan={colSpan}></td>
@@ -906,7 +887,6 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <PersonalLinkButton token={student.access_token} />
                     {student.face_search_consent_at && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E7F7EE] px-1.5 py-0.5 text-[10px] font-bold text-ok">
                         <ScanFace className="h-3 w-3" /> згода
@@ -1045,13 +1025,9 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
       <table className="min-w-max border-collapse text-[13px]">
         <thead>
           <tr className="border-b-[1.5px] border-line text-left text-[11px] font-bold text-ink-soft">
-            <th className="py-2.5 pr-3">#</th>
-            <th className="whitespace-nowrap pr-3">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" /> Час
-              </span>
-            </th>
-            <th className="whitespace-nowrap pl-4 pr-5">Прізвище та ім'я</th>
+            {/* № і ім'я закріплені зліва — решта колонок прокручується під ними */}
+            <th className="sticky left-0 z-10 w-9 min-w-[2.25rem] bg-card py-2.5 pr-3">#</th>
+            <th className="sticky left-9 z-10 bg-card shadow-[6px_0_8px_-6px_rgba(0,0,0,0.15)] whitespace-nowrap pl-2 pr-5">Прізвище та ім'я</th>
             {hasSlots && <th className="whitespace-nowrap pr-5">Прогрес</th>}
             {variants.length > 0 && <th className="whitespace-nowrap pr-5">Варіант альбому</th>}
             <th className="whitespace-nowrap pr-5">Замовлення</th>
@@ -1086,20 +1062,21 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
         <tbody>
           {students.map((student, i) => (
             <tr key={student.id} className="border-b border-line align-middle">
-              <td className="py-3 pr-3 text-ink-soft">{i + 1}</td>
+              {/* Колір часової групи — смужкою зліва (сам час зйомки в таблиці не показуємо). */}
               <td
-                className="px-2 py-1.5"
+                className="sticky left-0 z-10 w-9 min-w-[2.25rem] bg-card py-3 pl-2 pr-3 text-ink-soft"
                 style={(() => {
                   const g = groupForTime(timeGroups, student.shoot_time);
-                  return g ? { background: tint(g.color) } : undefined;
+                  return g ? { boxShadow: `inset 4px 0 ${g.color}` } : undefined;
+                })()}
+                title={(() => {
+                  const g = groupForTime(timeGroups, student.shoot_time);
+                  return student.shoot_time ? `${student.shoot_time}${g ? ` · ${g.name}` : ""}` : undefined;
                 })()}
               >
-                <TimeCell
-                  value={student.shoot_time}
-                  group={groupForTime(timeGroups, student.shoot_time)}
-                  onSave={(next) => patchStudent(student.id, { shootTime: next })} />
+                {i + 1}
               </td>
-              <td className="whitespace-nowrap pl-4 pr-5 font-semibold">
+              <td className="sticky left-9 z-10 bg-card shadow-[6px_0_8px_-6px_rgba(0,0,0,0.15)] whitespace-nowrap py-2 pl-2 pr-5 font-semibold">
                 <NameCell
                   student={student}
                   onSave={(firstName, lastName) => patchStudent(student.id, { firstName, lastName })}
@@ -1109,7 +1086,6 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                     {student.staff_role}
                   </span>
                 )}
-                <PersonalLinkButton token={student.access_token} />
                 {student.face_search_consent_at && (
                   <span
                     title={`Батьки погодились на пошук дитини за обличчям ${new Date(student.face_search_consent_at).toLocaleString("uk-UA")}`}
