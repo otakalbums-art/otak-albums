@@ -11,7 +11,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * PATCH /api/classes/[classId]/settings — налаштування кабінету батьків.
  * Body (усі поля необов'язкові): { shootDate, timeGroups: [{id?, name, color, start, end, interval}],
- *   parentEditingEnabled, parentGalleryEnabled, parentDownloadEnabled, parentChildPhotosEnabled, questions: [{key?, label}], albumTypeId }
+ *   parentEditingEnabled, parentGalleryEnabled, parentDownloadEnabled, parentChildPhotosEnabled, priceSurcharge, questions: [{key?, label}], albumTypeId }
  */
 export async function PATCH(req: Request, { params }: { params: { classId: string } }) {
   const user = await requireAdmin(["crm", "classes"]);
@@ -70,6 +70,14 @@ export async function PATCH(req: Request, { params }: { params: { classId: strin
   if (body.parentGalleryEnabled !== undefined) update.parent_gallery_enabled = !!body.parentGalleryEnabled;
   if (body.parentDownloadEnabled !== undefined) update.parent_download_enabled = !!body.parentDownloadEnabled;
   if (body.parentChildPhotosEnabled !== undefined) update.parent_child_photos_enabled = !!body.parentChildPhotosEnabled;
+  let surcharge: number | null = null;
+  if (body.priceSurcharge !== undefined) {
+    surcharge = Number(body.priceSurcharge || 0);
+    if (!Number.isInteger(surcharge) || surcharge < 0 || surcharge > 100000) {
+      return NextResponse.json({ error: "Надбавка — ціле число гривень від 0" }, { status: 400 });
+    }
+    update.price_surcharge = surcharge;
+  }
   if (body.questions !== undefined) {
     // Ключ питання стабільний (до нього прив'язані відповіді); нове питання отримує ключ з назви.
     const used = new Set<string>();
@@ -85,8 +93,27 @@ export async function PATCH(req: Request, { params }: { params: { classId: strin
   }
 
   const service = createSupabaseServiceRoleClient();
+  const { data: before } = await service.from("classes").select("price_surcharge").eq("id", params.classId).maybeSingle();
   const { error } = await service.from("classes").update(update as never).eq("id", params.classId);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  // Надбавка змінилась — уже виставлені суми замовлень зсуваємо на різницю
+  // (як зі зміною варіанта альбому). «Безкоштовно» і ще без суми — не чіпаємо.
+  const delta = surcharge === null ? 0 : surcharge - (before?.price_surcharge ?? 0);
+  if (delta) {
+    const { data: priced } = await service
+      .from("students")
+      .select("id, order_amount")
+      .eq("class_id", params.classId)
+      .neq("order_status", "free")
+      .not("order_amount", "is", null);
+    for (const s of priced ?? []) {
+      await service
+        .from("students")
+        .update({ order_amount: Math.max(0, Number(s.order_amount) + delta) })
+        .eq("id", s.id);
+    }
+  }
 
   await broadcastClassChange(params.classId);
   return NextResponse.json({ ok: true });

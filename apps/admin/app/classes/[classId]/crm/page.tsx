@@ -17,7 +17,7 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
   const { data: klass } = await supabase
     .from("classes")
     .select(
-      "id, name, album_type_id, shoot_date, time_groups, parent_editing_enabled, questions, schools(name), album_types(name)"
+      "id, name, album_type_id, price_surcharge, shoot_date, time_groups, parent_editing_enabled, questions, schools(name), album_types(name)"
     )
     .eq("id", params.classId)
     .maybeSingle();
@@ -26,7 +26,7 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
 
   const { data: albumTypes } = await supabase
     .from("album_types")
-    .select("id, name, category")
+    .select("id, name, category, price")
     .order("sort_order")
     .order("created_at");
 
@@ -36,6 +36,7 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
         settings={{
           id: klass.id,
           album_type_id: klass.album_type_id,
+          price_surcharge: (klass as any).price_surcharge ?? 0,
           shoot_date: klass.shoot_date,
           time_groups: parseTimeGroups(klass.time_groups),
           parent_editing_enabled: klass.parent_editing_enabled,

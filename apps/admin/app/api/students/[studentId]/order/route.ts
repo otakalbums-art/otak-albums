@@ -43,7 +43,7 @@ export async function PUT(req: Request, { params }: { params: { studentId: strin
 
   const { data: student } = await service
     .from("students")
-    .select("id, first_name, last_name, order_status, order_amount, paid_amount, ordered_at, paid_at, album_variant_id, album_variants(price), classes(id, name, schools(name), album_types(price))")
+    .select("id, first_name, last_name, order_status, order_amount, paid_amount, ordered_at, paid_at, album_variant_id, album_variants(price), classes(id, name, price_surcharge, schools(name), album_types(price))")
     .eq("id", params.studentId)
     .maybeSingle();
   if (!student) return NextResponse.json({ error: "Учня не знайдено" }, { status: 404 });
@@ -60,8 +60,11 @@ export async function PUT(req: Request, { params }: { params: { studentId: strin
     let resolvedAmount = amount !== undefined && amount !== null && amount !== "" ? Number(amount) : student.order_amount;
     if (resolvedAmount == null && status !== "not_ordered") {
       const typePrice = (student as any).classes?.album_types?.price;
-      // + доплата за варіант альбому (розворот тощо, 0022_album_variants.sql)
-      resolvedAmount = typePrice != null ? typePrice + ((student as any).album_variants?.price ?? 0) : null;
+      // + надбавка для цього класу (0029) + доплата за варіант альбому (розворот тощо, 0022)
+      resolvedAmount =
+        typePrice != null
+          ? typePrice + ((student as any).classes?.price_surcharge ?? 0) + ((student as any).album_variants?.price ?? 0)
+          : null;
     }
     update.order_amount = resolvedAmount;
   }

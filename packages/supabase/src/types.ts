@@ -187,6 +187,7 @@ export type Database = {
           parent_gallery_enabled: boolean;
           parent_download_enabled: boolean;
           parent_child_photos_enabled: boolean;
+          price_surcharge: number;
           questions: Json;
           time_groups: Json;
           kind: ClassKind;
@@ -207,6 +208,7 @@ export type Database = {
           parent_gallery_enabled?: boolean;
           parent_download_enabled?: boolean;
           parent_child_photos_enabled?: boolean;
+          price_surcharge?: number;
           questions?: Json;
           time_groups?: Json;
           kind?: ClassKind;
@@ -227,6 +229,7 @@ export type Database = {
           parent_gallery_enabled?: boolean;
           parent_download_enabled?: boolean;
           parent_child_photos_enabled?: boolean;
+          price_surcharge?: number;
           questions?: Json;
           time_groups?: Json;
           kind?: ClassKind;

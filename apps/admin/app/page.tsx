@@ -70,7 +70,7 @@ export default async function DashboardPage() {
   // Фінанси: ціна — за екземпляр (на учня), персонал (is_staff) альбом не купує.
   const { data: financeStudents } = await supabase
     .from("students")
-    .select("order_status, order_amount, classes(album_types(price, cost_price))")
+    .select("order_status, order_amount, classes(price_surcharge, album_types(price, cost_price))")
     .eq("is_staff", false);
 
   let potentialRevenue = 0;
@@ -83,9 +83,11 @@ export default async function DashboardPage() {
     // "Безкоштовно" — свідомо видано без оплати, повністю поза фінансовою
     // статистикою (ні в потенційний дохід, ні в оплачено/собівартість).
     if (s.order_status === "free") continue;
-    potentialRevenue += albumType?.price ?? 0;
+    // Ціна для класу = ціна типу альбому + надбавка класу (0029).
+    const classPrice = albumType?.price != null ? albumType.price + ((s as any).classes?.price_surcharge ?? 0) : 0;
+    potentialRevenue += classPrice;
     if (s.order_status === "paid") {
-      paidRevenue += s.order_amount ?? albumType?.price ?? 0;
+      paidRevenue += s.order_amount ?? classPrice;
       paidCost += albumType?.cost_price ?? 0;
     }
   }

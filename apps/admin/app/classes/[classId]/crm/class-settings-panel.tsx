@@ -17,6 +17,7 @@ import { BookImage, CalendarDays, ListChecks, Lock, Plus, X } from "lucide-react
 export type ClassSettings = {
   id: string;
   album_type_id: string | null;
+  price_surcharge: number;
   shoot_date: string | null;
   time_groups: TimeGroup[];
   parent_editing_enabled: boolean;
@@ -35,7 +36,7 @@ async function patchSettings(classId: string, body: Record<string, unknown>) {
  * Налаштування кабінету батьків для класу/групи: дата зйомки, часові слоти,
  * дозвіл редагування, питання анкети. Зміни одразу видно батькам (realtime).
  */
-type AlbumTypeOption = { id: string; name: string; category: string | null };
+type AlbumTypeOption = { id: string; name: string; category: string | null; price: number | null };
 
 export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSettings; albumTypes: AlbumTypeOption[] }) {
   const router = useRouter();
@@ -43,6 +44,7 @@ export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSe
   const [groups, setGroups] = useState<TimeGroup[]>(settings.time_groups);
   const [editing, setEditing] = useState(settings.parent_editing_enabled);
   const [questions, setQuestions] = useState<Question[]>(settings.questions);
+  const [surcharge, setSurcharge] = useState(String(settings.price_surcharge || ""));
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -53,6 +55,7 @@ export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSe
     setGroups(settings.time_groups);
     setEditing(settings.parent_editing_enabled);
     setQuestions(settings.questions);
+    setSurcharge(String(settings.price_surcharge || ""));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsKey]);
 
@@ -114,6 +117,19 @@ export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSe
     return err;
   }
 
+  const typePrice = albumTypes.find((t) => t.id === settings.album_type_id)?.price ?? null;
+  const surchargeValue = Math.round(Number(surcharge) || 0);
+  async function saveSurcharge() {
+    if (surchargeValue === settings.price_surcharge) return;
+    if (surchargeValue < 0) return setMessage({ ok: false, text: "Надбавка не може бути від'ємною" });
+    const err = await run(
+      "surcharge",
+      { priceSurcharge: surchargeValue },
+      surchargeValue ? `Надбавку +${surchargeValue} ₴ збережено` : "Надбавку прибрано"
+    );
+    if (err) setSurcharge(String(settings.price_surcharge || ""));
+  }
+
   async function toggleEditing(next: boolean) {
     setEditing(next);
     const err = await run("editing", { parentEditingEnabled: next }, next ? "Редагування увімкнено" : "Редагування вимкнено");
@@ -138,6 +154,34 @@ export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSe
           ))}
         </select>
       </label>
+      {/* Надбавка до ціни для цього класу (0029): базова ціна типу + надбавка, зверху — варіанти й послуги */}
+      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold lg:col-span-2">
+        <span>Надбавка до ціни для цієї групи</span>
+        <span className="inline-flex items-center gap-1 font-normal">
+          +
+          <input
+            type="number"
+            min={0}
+            step={50}
+            inputMode="numeric"
+            value={surcharge}
+            placeholder="0"
+            disabled={busy !== null}
+            onChange={(e) => setSurcharge(e.target.value)}
+            onBlur={saveSurcharge}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className={`${input} w-24`}
+          />
+          ₴
+        </span>
+        {typePrice != null && (
+          <span className="font-normal text-ink-soft">
+            Альбом для цієї групи: {typePrice} ₴{surchargeValue > 0 && ` + ${surchargeValue} ₴`} ={" "}
+            <b className="text-ink">{typePrice + Math.max(0, surchargeValue)} ₴</b>, розвороти й послуги — зверху. Уже виставлені
+            суми замовлень зміняться на різницю.
+          </span>
+        )}
+      </div>
       {/* Дата і часові групи */}
       <section className="rounded-xl border border-line p-3.5 lg:col-span-2">
         <h4 className="mb-2.5 flex items-center gap-1.5 text-[13px] font-bold">
