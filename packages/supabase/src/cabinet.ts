@@ -4,22 +4,35 @@
  * supabase/migrations/0013_parent_cabinet.sql
  */
 
-export type Question = { key: string; label: string };
+/** maxLength — скільки символів можна ввести у відповідь (місце в макеті альбому); немає — без обмеження. */
+export type Question = { key: string; label: string; maxLength?: number };
 
 /** Анкета садочка — як у спільній Google-таблиці групи. */
 export const KINDERGARTEN_QUESTIONS: Question[] = [
-  { key: "dream", label: "Моя мрія" },
-  { key: "career", label: "Ким хочу стати" },
-  { key: "color", label: "Улюблений колір" },
-  { key: "food", label: "Улюблена страва" },
-  { key: "hobby", label: "Моє хобі" },
+  { key: "dream", label: "Моя мрія", maxLength: 70 },
+  { key: "career", label: "Ким хочу стати", maxLength: 20 },
+  { key: "color", label: "Улюблений колір", maxLength: 20 },
+  { key: "food", label: "Улюблена страва", maxLength: 20 },
+  { key: "hobby", label: "Моє хобі", maxLength: 20 },
 ];
 
 export function parseQuestions(raw: unknown): Question[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((q) => q && typeof q.key === "string" && typeof q.label === "string" && q.label.trim())
-    .map((q) => ({ key: q.key, label: q.label.trim() }));
+    .map((q) => {
+      const max = Number(q.maxLength);
+      return Number.isInteger(max) && max >= 1 && max <= 1000
+        ? { key: q.key, label: q.label.trim(), maxLength: max }
+        : { key: q.key, label: q.label.trim() };
+    });
+}
+
+/** Відповідь задовга для цього питання — текст помилки, інакше null. */
+export function answerTooLong(q: Question, answer: string) {
+  return q.maxLength && answer.trim().length > q.maxLength
+    ? `«${q.label}»: не більше ${q.maxLength} символів (зараз ${answer.trim().length})`
+    : null;
 }
 
 /** Канал realtime класу: і адмінська CRM, і кабінети батьків слухають його й перезапитують дані. */

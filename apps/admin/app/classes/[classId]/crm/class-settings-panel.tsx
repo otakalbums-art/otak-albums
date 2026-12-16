@@ -338,8 +338,30 @@ export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSe
                 <input
                   value={q.label}
                   onChange={(e) => setQuestions((prev) => prev.map((x, idx) => (idx === i ? { ...x, label: e.target.value } : x)))}
-                  className={`${input} flex-1`}
+                  className={`${input} min-w-0 flex-1`}
                 />
+                <label className="flex flex-shrink-0 items-center gap-1 text-[11px] text-ink-soft" title="Скільки символів батьки можуть ввести. Порожньо — без обмеження.">
+                  до
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={q.maxLength ?? ""}
+                    placeholder="∞"
+                    onChange={(e) => {
+                      const n = Math.round(Number(e.target.value));
+                      setQuestions((prev) =>
+                        prev.map((x, idx) => {
+                          if (idx !== i) return x;
+                          const { maxLength: _drop, ...rest } = x;
+                          return n >= 1 ? { ...rest, maxLength: Math.min(n, 1000) } : rest;
+                        })
+                      );
+                    }}
+                    className={`${input} w-14 px-1.5`}
+                  />
+                  симв.
+                </label>
                 <button
                   onClick={() => setQuestions((prev) => prev.filter((_, idx) => idx !== i))}
                   aria-label="Прибрати питання"
@@ -366,7 +388,7 @@ export function ClassSettingsPanel({ settings, albumTypes }: { settings: ClassSe
           )}
         </div>
         <p className="mt-2 text-[10.5px] text-ink-soft">
-          Перейменування питання зберігає вже внесені відповіді; видалення питання ховає його відповіді.
+          Перейменування питання зберігає вже внесені відповіді; видалення питання ховає його відповіді. «до N симв.» — скільки символів батьки можуть ввести; уже довші відповіді лишаються, доки їх не змінять.
         </p>
       </section>
 

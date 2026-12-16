@@ -82,12 +82,12 @@ export async function PATCH(req: Request, { params }: { params: { classId: strin
     // Ключ питання стабільний (до нього прив'язані відповіді); нове питання отримує ключ з назви.
     const used = new Set<string>();
     const questions = parseQuestions(
-      (Array.isArray(body.questions) ? body.questions : []).map((q: any) => ({ key: q?.key || "", label: q?.label ?? "" }))
+      (Array.isArray(body.questions) ? body.questions : []).map((q: any) => ({ key: q?.key || "", label: q?.label ?? "", maxLength: q?.maxLength }))
     ).map((q) => {
       let key = q.key || slotKeySlug(q.label) || "q";
       while (used.has(key)) key = `${key}_2`;
       used.add(key);
-      return { key, label: q.label };
+      return q.maxLength ? { key, label: q.label, maxLength: q.maxLength } : { key, label: q.label };
     });
     update.questions = questions;
   }

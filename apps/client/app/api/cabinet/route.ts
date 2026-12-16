@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { notifyAdmins } from "@otak/push";
 import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { allSlots, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups, classTitle, cleanPersonName, NAME_ERROR, NAME_TAKEN_ERROR } from "@otak/supabase/cabinet";
+import { allSlots, answerTooLong, broadcastClassChange, hhmm, parseQuestions, parseTimeGroups, classTitle, cleanPersonName, NAME_ERROR, NAME_TAKEN_ERROR } from "@otak/supabase/cabinet";
 import { SELECTION_LOCKED_MESSAGE, selectionLock } from "@otak/supabase/album-variants";
 import { hiddenCategoryKeys, inList } from "@otak/supabase/photo-categories";
 
@@ -233,9 +233,18 @@ export async function PUT(req: Request) {
   }
 
   if (body.answers && typeof body.answers === "object") {
-    const allowed = new Set(parseQuestions(klass.questions).map((q) => q.key));
-    const rows = Object.entries(body.answers as Record<string, unknown>)
-      .filter(([key]) => allowed.has(key))
+    const byKey = new Map(parseQuestions(klass.questions).map((q) => [q.key, q]));
+    const entries = Object.entries(body.answers as Record<string, unknown>).filter(([key]) => byKey.has(key));
+    // Обмеження символів (місце в макеті): перевіряємо лише змінені відповіді —
+    // давніші довгі можна лишити як є, доки їх не почнуть редагувати.
+    const { data: current } = await supabase.from("student_answers").select("question_key, answer").eq("student_id", studentId);
+    const old = new Map((current ?? []).map((a) => [a.question_key, a.answer]));
+    for (const [key, value] of entries) {
+      const text = String(value ?? "");
+      const tooLong = text !== (old.get(key) ?? "") && answerTooLong(byKey.get(key)!, text);
+      if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
+    }
+    const rows = entries
       .map(([key, value]) => ({
         student_id: studentId,
         question_key: key,

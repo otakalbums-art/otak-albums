@@ -86,9 +86,20 @@ export function Questionnaire({ onBlankCount }: { onBlankCount?: (n: number) => 
           </p>
         )}
         <form onSubmit={save} className="flex flex-col gap-3">
-          {questions.map((q) => (
+          {questions.map((q) => {
+            const value = drafts[q.key] ?? "";
+            const length = value.trim().length;
+            const over = !!q.maxLength && length > q.maxLength;
+            return (
             <label key={q.key} className="block">
-              <span className="mb-1 block text-[12px] font-semibold text-ink-soft">{q.label}</span>
+              <span className="mb-1 flex items-baseline justify-between gap-2 text-[12px] font-semibold text-ink-soft">
+                {q.label}
+                {q.maxLength && canEdit && (
+                  <span className={`text-[11px] font-normal ${over ? "font-semibold text-warn" : ""}`}>
+                    {length}/{q.maxLength}
+                  </span>
+                )}
+              </span>
               <textarea
                 value={drafts[q.key] ?? ""}
                 disabled={!canEdit || state === "saving"}
@@ -97,15 +108,24 @@ export function Questionnaire({ onBlankCount }: { onBlankCount?: (n: number) => 
                   setDirty(true);
                   setState("idle");
                 }}
-                rows={2}
-                maxLength={1000}
-                className="w-full rounded-[9px] border border-line bg-page px-3 py-2 text-[14px] outline-none focus:border-purple focus:bg-white disabled:opacity-70"
+                rows={q.maxLength && q.maxLength <= 30 ? 1 : 2}
+                // Уже довшу відповідь (до появи обмеження) можна лише скорочувати.
+                maxLength={Math.max(q.maxLength ?? 1000, value.length)}
+                className={`w-full resize-none rounded-[9px] border bg-page px-3 py-2 text-[16px] outline-none focus:bg-white disabled:opacity-70 sm:text-[14px] ${
+                  over ? "border-warn" : "border-line focus:border-purple"
+                }`}
               />
+              {over && canEdit && (
+                <span className="mt-1 block text-[11.5px] font-semibold text-warn">
+                  Скоротіть до {q.maxLength} символів, щоб відповідь вмістилась в альбомі.
+                </span>
+              )}
             </label>
-          ))}
+            );
+          })}
           {error && <p className="text-[12.5px] font-semibold text-warn">{error}</p>}
           {canEdit && (
-            <Button type="submit" disabled={state === "saving" || !dirty} className="sm:w-auto">
+            <Button type="submit" disabled={state === "saving" || !dirty || questions.some((q) => !!q.maxLength && (drafts[q.key] ?? "").trim().length > q.maxLength && (drafts[q.key] ?? "") !== (saved[q.key] ?? ""))} className="sm:w-auto">
               {state === "saving" ? (
                 "Зберігаємо…"
               ) : state === "saved" ? (
