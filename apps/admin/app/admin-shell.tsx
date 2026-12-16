@@ -4,7 +4,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import {
   Camera,
-  ClipboardList,
   HardDrive,
   LayoutDashboard,
   Link2,
@@ -25,7 +24,6 @@ type NavItem = { href: string; label: string };
 const ICONS: Record<string, LucideIcon> = {
   "/": LayoutDashboard,
   "/classes": School,
-  "/crm": ClipboardList,
   "/ftp-import": Camera,
   "/album-types": Notebook,
   "/nav-buttons": MousePointerClick,

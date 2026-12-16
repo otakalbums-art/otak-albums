@@ -12,13 +12,25 @@
 export const ADMIN_TABS = [
   { key: "dashboard", label: "Дашборд", href: "/" },
   { key: "classes", label: "Класи та групи", href: "/classes" },
-  { key: "crm", label: "CRM", href: "/crm" },
+  // Окремого пункту меню немає: CRM класу відкривається з «Класи та групи».
+  // Ключ лишається правом ролі — бачити список класів і їхні CRM-таблиці.
+  { key: "crm", label: "CRM класів", href: "/classes" },
   { key: "ftp", label: "Прийом з камер (Wi-Fi)", href: "/ftp-import" },
   { key: "album_types", label: "Типи альбомів", href: "/album-types" },
   { key: "nav_buttons", label: "Кнопки навігації", href: "/nav-buttons" },
   { key: "mom_links", label: "Для мам", href: "/mom-links" },
   { key: "backup", label: "Сховище", href: "/backup" },
 ] as const;
+
+/**
+ * Пункти бічного меню для ролі. «Класи та групи» бачить і роль лише з правом
+ * CRM — це її вхід до CRM-таблиць класів.
+ */
+export function navTabs(isOwner: boolean, granted: string[]) {
+  return ADMIN_TABS.filter(
+    (t) => t.key !== "crm" && (isOwner || granted.includes(t.key) || (t.key === "classes" && granted.includes("crm")))
+  );
+}
 
 export type TabKey = (typeof ADMIN_TABS)[number]["key"];
 

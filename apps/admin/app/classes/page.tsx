@@ -20,7 +20,7 @@ export default async function ClassesPage() {
   const supabase = createSupabaseServerClient();
   const { data: classes } = await supabase
     .from("classes")
-    .select("id, name, kind, referral_code, status, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, schools(name), photos(count)")
+    .select("id, name, kind, referral_code, status, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, schools(name), album_types(name), photos(count), students(count)")
     .order("created_at", { ascending: false });
 
   const { data: schools } = await supabase.from("schools").select("id, name").order("name");
@@ -109,7 +109,10 @@ function ClassCards({ classes }: { classes: any[] }) {
             </div>
             <StatusCell status={c.status} />
           </div>
-          <div className="mt-1 text-[12px] text-ink-soft">Фото: <b className="text-ink">{c.photos?.[0]?.count ?? 0}</b></div>
+          <div className="mt-1 text-[12px] text-ink-soft">
+            Фото: <b className="text-ink">{c.photos?.[0]?.count ?? 0}</b> · Учнів: <b className="text-ink">{c.students?.[0]?.count ?? 0}</b>
+            {c.album_types?.name && <> · {c.album_types.name}</>}
+          </div>
           <div className="mt-2 min-w-0">
             <ReferralLinkCell url={`${SITE_URL}/login/${c.referral_code}`} />
           </div>
@@ -166,7 +169,8 @@ function ClassesTable({ classes }: { classes: any[] }) {
         <colgroup>
           <col className="w-[15%]" />
           <col className="w-[5%]" />
-          <col className="w-[16%]" />
+          <col className="w-[5%]" />
+          <col className="w-[13%]" />
           <col className="w-[8%]" />
           <col className="w-[9%]" />
           <col className="w-[9%]" />
@@ -178,6 +182,7 @@ function ClassesTable({ classes }: { classes: any[] }) {
           <tr className="border-b-[1.5px] border-line text-left text-[11px] font-bold text-ink-soft">
             <th className="px-3 py-2">Клас / група</th>
             <th className="px-3 py-2">Фото</th>
+            <th className="px-3 py-2">Учнів</th>
             <th className="px-3 py-2">Реф. посилання</th>
             <th className="px-3 py-2">Статус</th>
             <th className="px-3 py-2" title="Час зйомки, анкета, вибір фото у місця альбому й «Підтвердити відбір»">
@@ -205,8 +210,10 @@ function ClassesTable({ classes }: { classes: any[] }) {
                   </span>
                 )}
                 {classTitle(c.schools?.name, c.name)}
+                {c.album_types?.name && <div className="mt-0.5 text-[11.5px] text-ink-soft">{c.album_types.name}</div>}
               </td>
               <td className="px-3 py-2.5">{c.photos?.[0]?.count ?? 0}</td>
+              <td className="px-3 py-2.5">{c.students?.[0]?.count ?? 0}</td>
               <td className="px-3 py-2.5">
                 <ReferralLinkCell url={`${SITE_URL}/login/${c.referral_code}`} />
               </td>
@@ -258,7 +265,7 @@ function ClassesTable({ classes }: { classes: any[] }) {
           ))}
           {classes.length === 0 && (
             <tr>
-              <td colSpan={9} className="px-3 py-4 text-ink-soft">
+              <td colSpan={10} className="px-3 py-4 text-ink-soft">
                 Активних класів і груп немає.
               </td>
             </tr>

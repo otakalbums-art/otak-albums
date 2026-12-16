@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AdminShell } from "./admin-shell";
 import { createSupabaseServerClient } from "@otak/supabase/server";
-import { ADMIN_TABS } from "@/lib/admin-tabs";
+import { navTabs } from "@/lib/admin-tabs";
 import { ensureSchedulerRunning } from "@/lib/push-scheduler";
 
 export const metadata: Metadata = {
@@ -41,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     roleName = role?.name ?? null;
     const isOwner = !!role?.is_owner;
     const granted = role?.tab_keys ?? [];
-    nav = ADMIN_TABS.filter((t) => isOwner || granted.includes(t.key));
+    nav = navTabs(isOwner, granted);
     if (isOwner) nav = [...nav, { href: "/users", label: "Користувачі та ролі" }];
   }
 

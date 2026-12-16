@@ -86,7 +86,9 @@ export async function middleware(req: NextRequest) {
 
   if (!isOwner) {
     const tab = pathToTab(req.nextUrl.pathname);
-    const denied = tab === "users" || (tab !== null && !granted.includes(tab));
+    // Сам список класів (/classes) — і для ролі з правом CRM: звідти відкривають CRM класу.
+    const crmList = req.nextUrl.pathname === "/classes" && granted.includes("crm");
+    const denied = tab === "users" || (tab !== null && !granted.includes(tab) && !crmList);
     if (denied) {
       const firstAllowedHref = ADMIN_TABS.find((t) => granted.includes(t.key))?.href;
       const url = req.nextUrl.clone();
