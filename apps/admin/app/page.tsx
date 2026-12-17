@@ -48,6 +48,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const { data: classes } = await supabase
     .from("classes")
     .select("id, name, kind, schools(name), album_types(name), students(id, is_staff, selection_confirmed_at)")
+    .neq("status", "archived") // архівні класи не входять у цифри дашборду
     .order("name");
   const allClasses = classes ?? [];
   const shownClasses = allClasses.filter((c: any) => matchesClassFilter(c, filter));
@@ -105,14 +106,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const CATEGORY_LABELS = Object.fromEntries(photoCategories.map((c) => [c.key, c.label]));
   const counted = await Promise.all(
     photoCategories.map((c) =>
-      (filter
-        ? supabase
-            .from("photos")
-            .select("id", { count: "exact", head: true })
-            .eq("category", c.key)
-            .in("class_id", shownIds.size ? [...shownIds] : ["00000000-0000-0000-0000-000000000000"])
-        : supabase.from("photos").select("id", { count: "exact", head: true }).eq("category", c.key)
-      ).then((r) => [c.key, r.count ?? 0] as const)
+      supabase
+        .from("photos")
+        .select("id", { count: "exact", head: true })
+        .eq("category", c.key)
+        .in("class_id", shownIds.size ? [...shownIds] : ["00000000-0000-0000-0000-000000000000"])
+        .then((r) => [c.key, r.count ?? 0] as const)
     )
   );
   const categoryCounts: Record<string, number> = Object.fromEntries(counted.filter(([, n]) => n > 0));
