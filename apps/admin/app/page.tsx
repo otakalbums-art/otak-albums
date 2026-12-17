@@ -8,6 +8,7 @@ import { b2BucketStats, readB2RunStatus } from "@otak/supabase/b2";
 import { StorageGauge } from "./storage-gauge";
 import { Mail, Radio } from "lucide-react";
 import { ClassFilterChips, matchesClassFilter, parseClassFilter } from "@/lib/class-filters";
+import { ConfirmedAsPaidToggle } from "./confirmed-as-paid-toggle";
 
 const PALETTE = ["#460464", "#8C57A8", "#C6A3D6", "#1FAA59", "#E14F4F", "#8A8E98"];
 
@@ -77,9 +78,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   // Фінанси: ціна — за екземпляр (на учня), персонал (is_staff) альбом не купує.
   const { data: financeStudents } = await supabase
     .from("students")
-    .select("order_status, order_amount, class_id, classes(price_surcharge, album_types(price, cost_price))")
+    .select("order_status, order_amount, selection_confirmed_at, class_id, classes(price_surcharge, album_types(price, cost_price))")
     .eq("is_staff", false);
-  const shownFinance = (financeStudents ?? []).filter((s: any) => shownIds.has(s.class_id));
+  const { data: financeSettings } = await supabase
+    .from("global_settings")
+    .select("finance_confirmed_as_paid")
+    .maybeSingle();
+  // Перемикач «Завершили відбір = оплачено» (0030): лише для підрахунку тут,
+  // статус оплати учня в CRM не змінюється.
+  const confirmedAsPaid = !!financeSettings?.finance_confirmed_as_paid;
+  const shownFinance = (financeStudents ?? [])
+    .filter((s: any) => shownIds.has(s.class_id))
+    .map((s: any) =>
+      confirmedAsPaid && s.selection_confirmed_at && s.order_status !== "paid" && s.order_status !== "free"
+        ? { ...s, order_status: "paid" }
+        : s
+    );
 
   let potentialRevenue = 0;
   let paidRevenue = 0;
@@ -203,6 +217,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
       </div>
 
       <Card title="Фінанси" menu={false} className="mb-4">
+        <div className="mb-3">
+          <ConfirmedAsPaidToggle initial={confirmedAsPaid} />
+        </div>
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
           <div>
             <div className="text-[22px] font-extrabold text-purple-deep">{potentialRevenue.toLocaleString("uk-UA")} ₴</div>
@@ -225,6 +242,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
           Потенційний дохід — ціна × кількість учнів (без урахування статусу оплати, крім
           "Безкоштовно" — ці екземпляри повністю поза фінансовою статистикою). Прибуток —
           оплачено мінус собівартість лише вже оплачених екземплярів.
+          {confirmedAsPaid && " Зараз учні, які завершили відбір, рахуються як оплачені."}
         </p>
 
         <div className="mt-4 border-t border-line pt-3.5">

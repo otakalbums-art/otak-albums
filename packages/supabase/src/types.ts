@@ -466,6 +466,7 @@ export type Database = {
           updated_at: string;
           push_mom_link_checks_enabled: boolean;
           nav_labels: unknown;
+          finance_confirmed_as_paid: boolean;
         };
         Insert: {
           id?: boolean;
@@ -473,6 +474,7 @@ export type Database = {
           updated_at?: string;
           push_mom_link_checks_enabled?: boolean;
           nav_labels?: unknown;
+          finance_confirmed_as_paid?: boolean;
         };
         Update: {
           id?: boolean;
@@ -480,6 +482,7 @@ export type Database = {
           updated_at?: string;
           push_mom_link_checks_enabled?: boolean;
           nav_labels?: unknown;
+          finance_confirmed_as_paid?: boolean;
         };
         Relationships: [];
       };
