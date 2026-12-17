@@ -4,6 +4,8 @@ import { createSupabaseServerClient } from "@otak/supabase/server";
 import { CreateClassForm } from "./create-class-form";
 import { ReferralLinkCell } from "./referral-link-cell";
 import { Archive, Baby, ClipboardList, Images, Upload, Tags } from "lucide-react";
+import { ClassFilterChips, matchesClassFilter, parseClassFilter } from "@/lib/class-filters";
+import { ClassSearch } from "./class-search";
 import { ClassRowActions, ParentFlagToggle } from "./class-row-actions";
 
 /**
@@ -16,27 +18,10 @@ import { ClassRowActions, ParentFlagToggle } from "./class-row-actions";
  */
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-/** Фільтри списку: садочки й класи за номером з назви («4-А», «9-В», «11-Б»). */
-const FILTERS = [
-  { key: "", label: "Усі" },
-  { key: "kg", label: "Садочки" },
-  { key: "4", label: "4-ті класи" },
-  { key: "9", label: "9-ті класи" },
-  { key: "11", label: "11-ті класи" },
-] as const;
-
-function grade(name: string) {
-  return Number(/^\s*(\d+)/.exec(name ?? "")?.[1]) || null;
-}
-
-function matches(c: any, filter: string) {
-  if (!filter) return true;
-  if (filter === "kg") return c.kind === "kindergarten";
-  return c.kind !== "kindergarten" && grade(c.name) === Number(filter);
-}
-
-export default async function ClassesPage({ searchParams }: { searchParams: { type?: string; sort?: string } }) {
-  const filter = FILTERS.some((f) => f.key === searchParams.type) ? searchParams.type! : "";
+export default async function ClassesPage({ searchParams }: { searchParams: { type?: string; sort?: string; q?: string } }) {
+  const filter = parseClassFilter(searchParams.type);
+  const query = (searchParams.q ?? "").trim();
+  const needle = query.toLocaleLowerCase("uk-UA");
   // За замовчуванням — за алфавітом («заклад, клас»); «Спершу нові» — за датою створення.
   const sort = searchParams.sort === "new" ? "new" : "name";
   const supabase = createSupabaseServerClient();
@@ -53,7 +38,11 @@ export default async function ClassesPage({ searchParams }: { searchParams: { ty
     .order("created_at");
 
   const all = classes ?? [];
-  const shown = all.filter((c: any) => matches(c, filter));
+  const shown = all.filter(
+    (c: any) =>
+      matchesClassFilter(c, filter) &&
+      (!needle || classTitle(c.schools?.name, c.name).toLocaleLowerCase("uk-UA").includes(needle))
+  );
   if (sort === "name") {
     shown.sort((a: any, b: any) =>
       classTitle(a.schools?.name, a.name).localeCompare(classTitle(b.schools?.name, b.name), "uk", { numeric: true })
@@ -65,10 +54,11 @@ export default async function ClassesPage({ searchParams }: { searchParams: { ty
     const q = new URLSearchParams();
     if (type) q.set("type", type);
     if (nextSort === "new") q.set("sort", "new");
+    if (query) q.set("q", query);
     const qs = q.toString();
     return qs ? `/classes?${qs}` : "/classes";
   };
-  const countFor = (key: string) => all.filter((c: any) => c.status !== "archived" && matches(c, key)).length;
+  const countFor = (key: string) => all.filter((c: any) => c.status !== "archived" && matchesClassFilter(c, key)).length;
 
   return (
     <div>
@@ -88,20 +78,8 @@ export default async function ClassesPage({ searchParams }: { searchParams: { ty
       >
         <CreateClassForm schools={schools ?? []} albumTypes={albumTypes ?? []} />
         <div className="mb-3 flex flex-wrap items-center gap-1.5">
-          {FILTERS.map((f) => (
-            <a
-              key={f.key}
-              href={link(f.key, sort)}
-              aria-current={filter === f.key ? "true" : undefined}
-              className={`rounded-full border px-3 py-1 text-[12px] font-semibold ${
-                filter === f.key
-                  ? "border-purple bg-purple-pale text-purple-deep"
-                  : "border-line bg-card text-ink-soft hover:border-purple-soft"
-              }`}
-            >
-              {f.label} <span className="font-normal opacity-70">{countFor(f.key)}</span>
-            </a>
-          ))}
+          <ClassFilterChips current={filter} hrefFor={(key) => link(key, sort)} countFor={countFor} />
+          <ClassSearch initial={query} />
           <span className="ml-auto inline-flex rounded-full border border-line bg-page p-0.5 text-[12px] font-semibold">
             {(
               [

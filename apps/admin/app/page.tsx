@@ -7,6 +7,7 @@ import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { b2BucketStats, readB2RunStatus } from "@otak/supabase/b2";
 import { StorageGauge } from "./storage-gauge";
 import { Mail, Radio } from "lucide-react";
+import { ClassFilterChips, matchesClassFilter, parseClassFilter } from "@/lib/class-filters";
 
 const PALETTE = ["#460464", "#8C57A8", "#C6A3D6", "#1FAA59", "#E14F4F", "#8A8E98"];
 
@@ -39,15 +40,20 @@ const ORDER_STATUS_STYLE: Record<string, string> = {
  * плаского album_selections, який більше нічим не наповнюється
  * (supabase/migrations/0007_album_selection_confirm.sql).
  */
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: { type?: string } }) {
   const supabase = createSupabaseServerClient();
+  // Фільтр за типом класів (садочки, 4-ті, 9-ті, 11-ті) — для цифр, фінансів, прогресу й діаграм.
+  const filter = parseClassFilter(searchParams.type);
 
   const { data: classes } = await supabase
     .from("classes")
-    .select("id, name, schools(name), album_types(name), students(id, is_staff, selection_confirmed_at)")
+    .select("id, name, kind, schools(name), album_types(name), students(id, is_staff, selection_confirmed_at)")
     .order("name");
+  const allClasses = classes ?? [];
+  const shownClasses = allClasses.filter((c: any) => matchesClassFilter(c, filter));
+  const shownIds = new Set(shownClasses.map((c: any) => c.id as string));
 
-  const classProgress = (classes ?? []).map((c: any) => {
+  const classProgress = shownClasses.map((c: any) => {
     const realStudents = (c.students ?? []).filter((s: any) => !s.is_staff);
     const studentsTotal = realStudents.length;
     const studentsDone = realStudents.filter((s: any) => s.selection_confirmed_at).length;
@@ -70,14 +76,15 @@ export default async function DashboardPage() {
   // Фінанси: ціна — за екземпляр (на учня), персонал (is_staff) альбом не купує.
   const { data: financeStudents } = await supabase
     .from("students")
-    .select("order_status, order_amount, classes(price_surcharge, album_types(price, cost_price))")
+    .select("order_status, order_amount, class_id, classes(price_surcharge, album_types(price, cost_price))")
     .eq("is_staff", false);
+  const shownFinance = (financeStudents ?? []).filter((s: any) => shownIds.has(s.class_id));
 
   let potentialRevenue = 0;
   let paidRevenue = 0;
   let paidCost = 0;
   const orderCounts: Record<string, number> = { not_ordered: 0, ordered: 0, partially_paid: 0, paid: 0, free: 0 };
-  for (const s of financeStudents ?? []) {
+  for (const s of shownFinance) {
     const albumType = (s as any).classes?.album_types;
     orderCounts[s.order_status] = (orderCounts[s.order_status] ?? 0) + 1;
     // "Безкоштовно" — свідомо видано без оплати, повністю поза фінансовою
@@ -98,11 +105,14 @@ export default async function DashboardPage() {
   const CATEGORY_LABELS = Object.fromEntries(photoCategories.map((c) => [c.key, c.label]));
   const counted = await Promise.all(
     photoCategories.map((c) =>
-      supabase
-        .from("photos")
-        .select("id", { count: "exact", head: true })
-        .eq("category", c.key)
-        .then((r) => [c.key, r.count ?? 0] as const)
+      (filter
+        ? supabase
+            .from("photos")
+            .select("id", { count: "exact", head: true })
+            .eq("category", c.key)
+            .in("class_id", shownIds.size ? [...shownIds] : ["00000000-0000-0000-0000-000000000000"])
+        : supabase.from("photos").select("id", { count: "exact", head: true }).eq("category", c.key)
+      ).then((r) => [c.key, r.count ?? 0] as const)
     )
   );
   const categoryCounts: Record<string, number> = Object.fromEntries(counted.filter(([, n]) => n > 0));
@@ -164,9 +174,17 @@ export default async function DashboardPage() {
         totalFiles={totalFiles ?? 0}
       />
 
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <ClassFilterChips
+          current={filter}
+          hrefFor={(key) => (key ? `/?type=${key}` : "/")}
+          countFor={(key) => allClasses.filter((c: any) => matchesClassFilter(c, key)).length}
+        />
+      </div>
+
       <div className="mb-4 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
         <Card menu={false}>
-          <div className="text-[30px] font-extrabold text-purple-deep">{classes?.length ?? 0}</div>
+          <div className="text-[30px] font-extrabold text-purple-deep">{shownClasses.length}</div>
           <div className="text-xs font-semibold text-ink-soft">Активних класів</div>
         </Card>
         <Card menu={false}>
@@ -212,7 +230,7 @@ export default async function DashboardPage() {
 
         <div className="mt-4 border-t border-line pt-3.5">
           <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-soft">
-            Хто на якому етапі — {financeStudents?.length ?? 0} учнів
+            Хто на якому етапі — {shownFinance.length} учнів
           </div>
           <div className="flex flex-wrap gap-2">
             {(["not_ordered", "ordered", "partially_paid", "paid", "free"] as const).map((status) => (
@@ -260,7 +278,7 @@ export default async function DashboardPage() {
         </Card>
         <Card title="Класи за типами альбомів" menu={false}>
           {albumTypeSegments.length > 0 ? (
-            <Donut segments={albumTypeSegments} centerLabel={classes?.length ?? 0} />
+            <Donut segments={albumTypeSegments} centerLabel={shownClasses.length} />
           ) : (
             <p className="text-sm text-ink-soft">Класів ще немає.</p>
           )}
