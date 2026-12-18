@@ -6,7 +6,7 @@ import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { loadPhotoCategories } from "@otak/supabase/photo-categories";
 import { b2BucketStats, readB2RunStatus } from "@otak/supabase/b2";
 import { StorageGauge } from "./storage-gauge";
-import { Mail, Radio } from "lucide-react";
+import { ArrowRight, Mail, Radio } from "lucide-react";
 import { ClassFilterChips, matchesClassFilter, parseClassFilter } from "@/lib/class-filters";
 import { ConfirmedAsPaidToggle } from "./confirmed-as-paid-toggle";
 
@@ -61,6 +61,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
     const studentsDone = realStudents.filter((s: any) => s.selection_confirmed_at).length;
     const staffTotal = (c.students ?? []).length - studentsTotal;
     return {
+      id: c.id as string,
       name: classTitle(c.schools?.name, c.name),
       albumType: c.album_types?.name ?? "Без типу",
       studentsTotal,
@@ -265,10 +266,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
       <Card title="Прогрес відбору фото за класами">
         <div className="flex flex-col gap-3.5">
           {classProgress.map((c) => (
-            <div key={c.name} className="rounded-xl border border-line p-3.5">
-              <div className="mb-2 flex justify-between text-[13.5px] font-bold">
+            <div key={c.id} className="rounded-xl border border-line p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-3 text-[13.5px] font-bold">
                 <span>{c.name}</span>
-                <span>{c.percent}%</span>
+                <span className="flex items-center gap-2.5">
+                  <span>{c.percent}%</span>
+                  <a
+                    href={`/classes/${c.id}/crm`}
+                    className="inline-flex items-center gap-1 rounded-full bg-purple-pale px-3 py-1 text-[12px] font-bold text-purple-deep hover:bg-purple hover:text-white"
+                  >
+                    CRM <ArrowRight className="h-3.5 w-3.5" />
+                  </a>
+                </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-purple-pale">
                 <div className="h-full bg-purple" style={{ width: `${c.percent}%` }} />
