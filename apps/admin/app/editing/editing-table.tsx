@@ -218,7 +218,7 @@ export function EditingTable({
                           <Undo2 className="h-3 w-3" /> Зняти підтвердження
                         </button>
                       )}
-                      <a href={`/classes/${classId}/crm`} className={`${mini} bg-purple-pale text-purple-deep`}>
+                      <a href={`/classes/${classId}/crm?student=${s.id}`} className={`${mini} bg-purple-pale text-purple-deep`}>
                         Виправити в CRM <ArrowRight className="h-3 w-3" />
                       </a>
                     </div>

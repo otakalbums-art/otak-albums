@@ -7,7 +7,7 @@ import { frameNumber, selectionLock, slotCount, type AlbumVariant, type VariantS
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
 import { ImportStudents } from "./import-students";
-import { Camera, Check, FileText, Gift, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
+import { Camera, Check, FileText, Gift, IdCard, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
 import { classChannel, groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 
@@ -729,6 +729,36 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
   const [timeGroups, setTimeGroups] = useState<TimeGroup[]>([]);
   const [optionCatalog, setOptionCatalog] = useState<CatalogOption[]>([]);
   const [pickerFor, setPickerFor] = useState<{ studentId: string; slot: Slot } | null>(null);
+  // Відкрита картка дитини (?student=<id> — напр. з розділу «Редагування»).
+  const [cardFor, setCardFor] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("student");
+    if (id) setCardFor(id);
+  }, []);
+
+  function openCard(id: string) {
+    setCardFor(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("student", id);
+    window.history.replaceState(null, "", url);
+  }
+  function closeCard() {
+    setCardFor(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("student");
+    window.history.replaceState(null, "", url);
+  }
+
+  useEffect(() => {
+    if (!cardFor) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !pickerFor) closeCard();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardFor, pickerFor]);
 
   function refetch() {
     return fetch(`/api/classes/${classId}/crm`)
@@ -857,30 +887,14 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
   }
 
   const hasSlots = slots.length > 0;
-  // Колонки після імені: прогрес (лише зі слотами), замовлення, завдаток, доплата, слоти, анкета.
-  const extraCols = (hasSlots ? 1 : 0) + (variants.length > 0 ? 1 : 0) + 5 + slots.length + questions.length;
 
-  return (
-    <div>
-      <LinksMessage students={students} timeGroups={timeGroups} title={title} shootDate={shootDate} />
-      {slots.some((s) => s.kind === "photo") && <AlbumPhotosDownload classId={classId} />}
-      <ImportStudents
-        classId={classId}
-        hasTimeGroups={timeGroups.length > 0}
-        hasShootDate={!!shootDate}
-        onDone={async (settingsChanged) => {
-          // Нові часові групи/дата показуються в панелі налаштувань — перечитуємо сторінку.
-          if (settingsChanged) window.location.reload();
-          else await refetch();
-        }}
-      />
-      {/* Телефон: кожна дитина — картка з тими самими полями, що й рядок таблиці. */}
-      <div className="flex flex-col gap-3 md:hidden">
-        {students.map((student, i) => {
+  /** Картка дитини: на телефоні — список карток; на комп'ютері — у вікні (кнопка біля імені, ?student=id). */
+  function renderCard(student: Student, i: number, inModal = false) {
+    if (!slots) return null;
           const g = groupForTime(timeGroups, student.shoot_time);
           const label = "mb-1 text-[10.5px] font-bold uppercase tracking-wide text-ink-soft";
           return (
-            <div key={student.id} className="overflow-hidden rounded-xl border border-line bg-card">
+            <div key={student.id} className={`overflow-hidden bg-card ${inModal ? "rounded-2xl" : "rounded-xl border border-line"}`}>
               <div className="flex items-start gap-2 border-b border-line p-3" style={g ? { background: tint(g.color, "26") } : undefined}>
                 <span className="mt-1 w-5 text-[12px] text-ink-soft">{i + 1}</span>
                 <div className="min-w-0 flex-1">
@@ -910,13 +924,19 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                     )}
                   </div>
                 </div>
-                <button
-                  onClick={() => handleDeleteStudent(student.id, `${student.last_name} ${student.first_name}`)}
-                  aria-label="Видалити"
-                  className="p-1.5 text-ink-soft hover:text-warn"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                {inModal ? (
+                  <button onClick={closeCard} aria-label="Закрити картку" className="p-1.5 text-ink-soft hover:text-ink">
+                    <X className="h-5 w-5" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleDeleteStudent(student.id, `${student.last_name} ${student.first_name}`)}
+                    aria-label="Видалити"
+                    className="p-1.5 text-ink-soft hover:text-warn"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
 
               <div className="grid gap-3 p-3">
@@ -1005,7 +1025,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   );
                 })}
                 {questions.length > 0 && (
-                  <details className="rounded-[10px] bg-page px-3 py-2">
+                  <details open={inModal} className="rounded-[10px] bg-page px-3 py-2">
                     <summary className="cursor-pointer text-[12px] font-bold text-ink-soft">
                       Анкета ({questions.filter((q) => (student.answers[q.key] ?? "").trim()).length}/{questions.length})
                     </summary>
@@ -1026,7 +1046,30 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
               </div>
             </div>
           );
-        })}
+  }
+
+  const cardStudent = cardFor ? students.find((s) => s.id === cardFor) : undefined;
+
+  // Колонки після імені: прогрес (лише зі слотами), замовлення, завдаток, доплата, слоти, анкета.
+  const extraCols = (hasSlots ? 1 : 0) + (variants.length > 0 ? 1 : 0) + 5 + slots.length + questions.length;
+
+  return (
+    <div>
+      <LinksMessage students={students} timeGroups={timeGroups} title={title} shootDate={shootDate} />
+      {slots.some((s) => s.kind === "photo") && <AlbumPhotosDownload classId={classId} />}
+      <ImportStudents
+        classId={classId}
+        hasTimeGroups={timeGroups.length > 0}
+        hasShootDate={!!shootDate}
+        onDone={async (settingsChanged) => {
+          // Нові часові групи/дата показуються в панелі налаштувань — перечитуємо сторінку.
+          if (settingsChanged) window.location.reload();
+          else await refetch();
+        }}
+      />
+      {/* Телефон: кожна дитина — картка з тими самими полями, що й рядок таблиці. */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {students.map((student, i) => renderCard(student, i))}
         <AddStudentRow colSpan={0} onAdd={handleAddStudent} asCard />
       </div>
 
@@ -1091,6 +1134,14 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   student={student}
                   onSave={(firstName, lastName) => patchStudent(student.id, { firstName, lastName })}
                 />
+                <button
+                  onClick={() => openCard(student.id)}
+                  title="Відкрити картку учня"
+                  aria-label="Відкрити картку учня"
+                  className="ml-1 inline-flex items-center rounded-full p-1 align-middle text-ink-soft hover:bg-purple-pale hover:text-purple-deep"
+                >
+                  <IdCard className="h-3.5 w-3.5" />
+                </button>
                 {student.staff_role && (
                   <span className="ml-1.5 rounded-full bg-line px-1.5 py-0.5 text-[9.5px] font-bold text-ink-soft">
                     {student.staff_role}
@@ -1203,6 +1254,14 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
       </div>
 
       {students.length === 0 && <p className="mt-4 text-sm text-ink-soft">У класі ще немає учнів — додай нижче.</p>}
+
+      {cardStudent && (
+        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6" onClick={closeCard}>
+          <div className="w-full max-w-[640px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            {renderCard(cardStudent, students.indexOf(cardStudent), true)}
+          </div>
+        </div>
+      )}
 
       {pickerFor && (
         <PhotoPicker
