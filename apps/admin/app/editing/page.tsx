@@ -5,6 +5,7 @@ import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
 import { requireAdmin } from "@/lib/require-admin";
 import { ClassFilterChips, matchesClassFilter, parseClassFilter } from "@/lib/class-filters";
 import { EditingTable } from "./editing-table";
+import { ClassSearch } from "../classes/class-search";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
  * «Редагування» — до якого часу батьки можуть змінювати фото, анкету й
  * побажання: для всього класу або для кожного учня (students.edit_until, 0031).
  */
-export default async function EditingPage({ searchParams }: { searchParams: { class?: string; type?: string } }) {
+export default async function EditingPage({ searchParams }: { searchParams: { class?: string; type?: string; q?: string } }) {
   if (!(await requireAdmin("editing"))) redirect("/no-access");
   const service = createSupabaseServiceRoleClient();
   const filter = parseClassFilter(searchParams.type);
@@ -24,7 +25,10 @@ export default async function EditingPage({ searchParams }: { searchParams: { cl
   const classes = (rawClasses ?? [])
     .map((c: any) => ({ ...c, title: classTitle(c.schools?.name, c.name) as string }))
     .sort((a, b) => a.title.localeCompare(b.title, "uk", { numeric: true }));
-  const shown = classes.filter((c) => matchesClassFilter(c, filter));
+  const q = (searchParams.q ?? "").trim();
+  const shown = classes.filter(
+    (c) => matchesClassFilter(c, filter) && (!q || c.title.toLowerCase().includes(q.toLowerCase()))
+  );
   const selected = classes.find((c) => c.id === searchParams.class) ?? null;
 
   const href = (params: { class?: string | null; type?: string | null }) => {
@@ -33,6 +37,7 @@ export default async function EditingPage({ searchParams }: { searchParams: { cl
     const cls = params.class === undefined ? selected?.id : params.class;
     if (type) sp.set("type", type);
     if (cls) sp.set("class", cls);
+    if (q) sp.set("q", q);
     const s = sp.toString();
     return s ? `/editing?${s}` : "/editing";
   };
@@ -60,6 +65,9 @@ export default async function EditingPage({ searchParams }: { searchParams: { cl
             hrefFor={(key) => href({ type: key, class: null })}
             countFor={(key) => classes.filter((c) => matchesClassFilter(c, key)).length}
           />
+          <div className="ml-auto">
+            <ClassSearch initial={q} />
+          </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {shown.map((c) => (
@@ -73,7 +81,7 @@ export default async function EditingPage({ searchParams }: { searchParams: { cl
               {c.title}
             </a>
           ))}
-          {shown.length === 0 && <p className="text-sm text-ink-soft">Класів за цим фільтром немає.</p>}
+          {shown.length === 0 && <p className="text-sm text-ink-soft">Класів за цим фільтром чи пошуком немає.</p>}
         </div>
       </Card>
 
