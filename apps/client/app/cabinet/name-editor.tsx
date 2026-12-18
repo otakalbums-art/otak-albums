@@ -29,7 +29,10 @@ export function NameEditor({
     const err = await onSave({ firstName: first, lastName: last });
     setSaving(false);
     if (err) setError(err);
-    else onClose();
+    else {
+      window.dispatchEvent(new Event("otak:name-changed")); // шапка сайту (site-nav.tsx)
+      onClose();
+    }
   }
 
   return (
