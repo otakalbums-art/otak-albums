@@ -25,11 +25,11 @@ export async function PUT(req: Request, { params }: { params: { slotId: string }
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, album_variant_id, selection_confirmed_at, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, class_id, album_variant_id, selection_confirmed_at, edit_until, classes(album_type_id, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
-  if (selectionLock(student.selection_confirmed_at).locked) {
+  if (selectionLock(student.selection_confirmed_at, student.edit_until).locked) {
     return NextResponse.json({ error: SELECTION_LOCKED_MESSAGE }, { status: 403 });
   }
   const lockedClass = (student as any).classes;

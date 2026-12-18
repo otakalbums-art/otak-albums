@@ -17,6 +17,7 @@ export const ADMIN_TABS = [
   { key: "crm", label: "CRM класів", href: "/classes" },
   { key: "ftp", label: "Прийом з камер (Wi-Fi)", href: "/ftp-import" },
   { key: "album_types", label: "Типи альбомів", href: "/album-types" },
+  { key: "editing", label: "Редагування", href: "/editing" },
   { key: "nav_buttons", label: "Кнопки навігації", href: "/nav-buttons" },
   { key: "mom_links", label: "Для мам", href: "/mom-links" },
   { key: "backup", label: "Сховище", href: "/backup" },
@@ -51,6 +52,7 @@ export function pathToTab(pathname: string): TabKey | "users" | null {
   if (pathname.startsWith("/ftp-import")) return "ftp";
   if (pathname.startsWith("/album-types")) return "album_types";
   if (pathname.startsWith("/nav-buttons")) return "nav_buttons";
+  if (pathname.startsWith("/editing")) return "editing";
   if (pathname.startsWith("/mom-links")) return "mom_links";
   if (pathname.startsWith("/backup")) return "backup";
   if (pathname.startsWith("/users")) return "users";

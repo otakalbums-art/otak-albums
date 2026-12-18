@@ -29,7 +29,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, album_variant_id, class_id, selection_confirmed_at, classes(name, kind, album_type_id, shoot_date, time_groups, parent_editing_enabled, status)")
+    .select("id, album_variant_id, class_id, selection_confirmed_at, edit_until, classes(name, kind, album_type_id, shoot_date, time_groups, parent_editing_enabled, status)")
     .eq("session_token", token)
     .maybeSingle();
   const klass = (student as any)?.classes;
@@ -70,7 +70,7 @@ export async function GET() {
       imageUrl: v.image_path ? urlByPath.get(v.image_path) ?? null : null,
     })),
     currentVariantId: student.album_variant_id,
-    editingEnabled: klass.parent_editing_enabled !== false && !selectionLock(student.selection_confirmed_at).locked,
+    editingEnabled: klass.parent_editing_enabled !== false && !selectionLock(student.selection_confirmed_at, student.edit_until).locked,
     studentId: student.id,
     senior: isSeniorClass(klass.kind, klass.name),
   });

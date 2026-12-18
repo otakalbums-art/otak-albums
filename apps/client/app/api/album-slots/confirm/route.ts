@@ -18,12 +18,12 @@ export async function POST() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, selection_confirmed_at, album_variant_id, classes(id, name, schools(name), album_type_id, parent_editing_enabled, parent_gallery_enabled)")
+    .select("id, first_name, last_name, selection_confirmed_at, edit_until, album_variant_id, classes(id, name, schools(name), album_type_id, parent_editing_enabled, parent_gallery_enabled)")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return NextResponse.json({ error: "Сесія недійсна" }, { status: 401 });
   // Повторне натискання не подовжує 24 години.
-  if (student.selection_confirmed_at) return NextResponse.json({ ok: true, ...selectionLock(student.selection_confirmed_at) });
+  if (student.selection_confirmed_at) return NextResponse.json({ ok: true, ...selectionLock(student.selection_confirmed_at, student.edit_until) });
   const lockedClass = (student as any).classes;
   if (lockedClass?.parent_gallery_enabled === false || lockedClass?.parent_editing_enabled === false) {
     return NextResponse.json({ error: "Вибір фото для альбому закритий" }, { status: 403 });
@@ -61,5 +61,5 @@ export async function POST() {
   }).catch((err) => console.error("[push] confirm notify:", err));
   await broadcastClassChange(klass.id);
 
-  return NextResponse.json({ ok: true, ...selectionLock(confirmedAt) });
+  return NextResponse.json({ ok: true, ...selectionLock(confirmedAt, student.edit_until) });
 }

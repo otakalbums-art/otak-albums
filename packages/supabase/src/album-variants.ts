@@ -75,7 +75,17 @@ export const SELECTION_LOCKED_MESSAGE = "Вибір уже передано в �
  * (students.selection_confirmed_at). null/false — ще не підтверджено.
  * Перевіряють усі маршрути, де батьки змінюють вибір, анкету чи побажання.
  */
-export function selectionLock(confirmedAt: string | null | undefined, now = Date.now()) {
+export function selectionLock(
+  confirmedAt: string | null | undefined,
+  editUntil?: string | null,
+  now = Date.now()
+) {
+  // Власний термін від адміна (students.edit_until, 0031, розділ «Редагування»)
+  // має пріоритет над правилом «24 год від підтвердження».
+  if (editUntil) {
+    const until = new Date(editUntil).getTime();
+    return { locksAt: new Date(until).toISOString(), locked: now >= until };
+  }
   if (!confirmedAt) return { locksAt: null, locked: false };
   const at = new Date(confirmedAt).getTime() + SELECTION_LOCK_HOURS * 3_600_000;
   return { locksAt: new Date(at).toISOString(), locked: now >= at };

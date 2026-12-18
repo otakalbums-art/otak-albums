@@ -40,6 +40,7 @@ type Student = {
   order_amount: number | null;
   paid_amount: number;
   selection_confirmed_at: string | null;
+  edit_until?: string | null;
   access_token: string;
   face_search_consent_at?: string | null;
   album_variant_id?: string | null;
@@ -481,8 +482,16 @@ function TimeCell({
  * Вибір підтверджено: 24 год батьки ще можуть змінювати (до якого часу — в
  * підписі), далі «В роботі». Натискання — знову відкрити редагування дитині.
  */
-function ConfirmedBadge({ confirmedAt, onReopen }: { confirmedAt: string; onReopen: () => void }) {
-  const { locksAt, locked } = selectionLock(confirmedAt);
+function ConfirmedBadge({
+  confirmedAt,
+  editUntil,
+  onReopen,
+}: {
+  confirmedAt: string;
+  editUntil?: string | null;
+  onReopen: () => void;
+}) {
+  const { locksAt, locked } = selectionLock(confirmedAt, editUntil);
   const short = (iso: string) =>
     new Date(iso).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   return (
@@ -895,6 +904,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                     {student.selection_confirmed_at && (
                       <ConfirmedBadge
                         confirmedAt={student.selection_confirmed_at}
+                        editUntil={student.edit_until}
                         onReopen={() => patchStudent(student.id, { reopenSelection: true })}
                       />
                     )}
@@ -1102,6 +1112,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                   <div className="mt-1">
                     <ConfirmedBadge
                       confirmedAt={student.selection_confirmed_at}
+                        editUntil={student.edit_until}
                       onReopen={() => patchStudent(student.id, { reopenSelection: true })}
                     />
                   </div>

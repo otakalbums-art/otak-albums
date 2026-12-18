@@ -291,6 +291,7 @@ export type Database = {
           paid_amount: number;
           staff_role: string | null;
           selection_confirmed_at: string | null;
+          edit_until: string | null;
           face_search_consent_at: string | null;
           album_variant_id: string | null;
           first_login_at: string | null;
@@ -315,6 +316,7 @@ export type Database = {
           paid_amount?: number;
           staff_role?: string | null;
           selection_confirmed_at?: string | null;
+          edit_until?: string | null;
           face_search_consent_at?: string | null;
           album_variant_id?: string | null;
           first_login_at?: string | null;
@@ -339,6 +341,7 @@ export type Database = {
           paid_amount?: number;
           staff_role?: string | null;
           selection_confirmed_at?: string | null;
+          edit_until?: string | null;
           face_search_consent_at?: string | null;
           album_variant_id?: string | null;
           first_login_at?: string | null;

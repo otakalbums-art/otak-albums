@@ -27,7 +27,7 @@ export async function loadGalleryState(sessionToken: string) {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, face_search_consent_at, selection_confirmed_at, classes(name, kind, parent_gallery_enabled, parent_download_enabled, parent_editing_enabled, schools(name))")
+    .select("id, class_id, face_search_consent_at, selection_confirmed_at, edit_until, classes(name, kind, parent_gallery_enabled, parent_download_enabled, parent_editing_enabled, schools(name))")
     .eq("session_token", sessionToken)
     .single();
   if (!student) return null;
@@ -40,7 +40,7 @@ export async function loadGalleryState(sessionToken: string) {
   const faceConsent = !!(student as any).face_search_consent_at;
   // Коментарі до фото — як і решта змін батьків, лише поки адмін не закрив редагування
   // і вибір не передано в роботу (24 год після підтвердження).
-  const commentsEnabled = studentClass?.parent_editing_enabled !== false && !selectionLock(student.selection_confirmed_at).locked;
+  const commentsEnabled = studentClass?.parent_editing_enabled !== false && !selectionLock(student.selection_confirmed_at, student.edit_until).locked;
 
   const [categories, revision, favorites, comments] = await Promise.all([
     loadPhotoCategories(supabase),

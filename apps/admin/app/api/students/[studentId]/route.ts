@@ -49,7 +49,11 @@ export async function PATCH(req: Request, { params }: { params: { studentId: str
   }
 
   // Знову дати батькам редагувати: вони мають підтвердити вибір ще раз (і знову 24 год).
-  if (body.reopenSelection === true) update.selection_confirmed_at = null;
+  // Власний термін з розділу «Редагування» теж знімаємо, інакше старий термін далі закривав би доступ.
+  if (body.reopenSelection === true) {
+    update.selection_confirmed_at = null;
+    update.edit_until = null;
+  }
 
   const service = createSupabaseServiceRoleClient();
 

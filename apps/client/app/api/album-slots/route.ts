@@ -23,7 +23,7 @@ export async function GET() {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, class_id, selection_confirmed_at, album_variant_id, classes(name, kind, price_surcharge, album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, album_types(price, base_description))")
+    .select("id, class_id, selection_confirmed_at, edit_until, album_variant_id, classes(name, kind, price_surcharge, album_type_id, parent_editing_enabled, parent_gallery_enabled, parent_download_enabled, parent_child_photos_enabled, album_types(price, base_description))")
     .eq("session_token", sessionToken)
     .single();
 
@@ -34,7 +34,7 @@ export async function GET() {
   // Перемикачі адміна: перегляд фото (приховує і вибрані фото) і редагування (замикає вибір).
   const galleryEnabled = klass?.parent_gallery_enabled !== false;
   // Через 24 год після підтвердження вибір передано в роботу — редагування закрите.
-  const lock = selectionLock(student.selection_confirmed_at);
+  const lock = selectionLock(student.selection_confirmed_at, student.edit_until);
   const editingEnabled = klass?.parent_editing_enabled !== false && !lock.locked;
   if (!albumTypeId) {
     return NextResponse.json({ slots: [], assignments: {}, favorites: [], confirmedAt: null, galleryEnabled, editingEnabled });

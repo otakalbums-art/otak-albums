@@ -24,13 +24,13 @@ async function currentStudent() {
   const { data } = await supabase
     .from("students")
     .select(
-      "id, class_id, selection_confirmed_at, classes(id, name, status, album_type_id, shoot_date, time_groups, parent_editing_enabled, parent_gallery_enabled, questions, schools(name))"
+      "id, class_id, selection_confirmed_at, edit_until, classes(id, name, status, album_type_id, shoot_date, time_groups, parent_editing_enabled, parent_gallery_enabled, questions, schools(name))"
     )
     .eq("session_token", token)
     .maybeSingle();
   const klass = (data as any)?.classes;
   if (!data || !klass || klass.status === "archived") return null;
-  return { supabase, studentId: data.id as string, klass, locked: selectionLock(data.selection_confirmed_at).locked };
+  return { supabase, studentId: data.id as string, klass, locked: selectionLock(data.selection_confirmed_at, data.edit_until).locked };
 }
 
 export async function GET() {
