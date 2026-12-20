@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { frameNumber } from "@otak/supabase/album-variants";
 import { groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
+import { DualScroll } from "@otak/ui";
 import { Check, Copy, Download } from "lucide-react";
 
 /**
@@ -235,7 +236,7 @@ export function CrmSheet({
           <th scope="col" className={`${th} w-14 bg-[#EFE4F4]`}>Час</th>
           <th scope="col" className={`${th} w-20 bg-[#EFE4F4]`}>Завдаток</th>
           <th scope="col" className={`${th} w-20 bg-[#EFE4F4]`}>Доплата</th>
-          <th scope="col" className={`${th} min-w-[190px] bg-[#93C47D]`}>{staffTable ? "Персонал" : "Прізвище та ім'я"}</th>
+          <th scope="col" className={`${th} sticky left-0 z-10 min-w-[190px] bg-[#93C47D] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]`}>{staffTable ? "Персонал" : "Прізвище та ім'я"}</th>
           {photoSlots.map((s, i) => (
             <th key={s.id} scope="col" className={`${th} min-w-[120px]`} style={{ background: PHOTO_HEAD[i % PHOTO_HEAD.length] }}>
               {s.label}
@@ -267,7 +268,8 @@ export function CrmSheet({
         <EditCell value={s.shoot_time ?? ""} onSave={saveTime(s)} className="text-ink-soft" placeholder="—" />
         <EditCell value={money(s.deposit_amount)} onSave={saveMoney(s, "depositAmount")} className="bg-[#F3F8F0]" align="right" inputMode="numeric" />
         <EditCell value={money(s.extra_payment_amount)} onSave={saveMoney(s, "extraPaymentAmount")} className="bg-[#F3F8F0]" align="right" inputMode="numeric" />
-        <td className={`${cellBase} bg-[#B6D7A8]`}>
+        {/* Ім'я лишається видимим при прокрутці вправо. */}
+        <td className={`${cellBase} sticky left-0 z-[5] bg-[#B6D7A8] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]`}>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -316,7 +318,7 @@ export function CrmSheet({
 
   const sumDeposit = kids.reduce((a, s) => a + (s.deposit_amount ?? 0), 0);
   const sumExtra = kids.reduce((a, s) => a + (s.extra_payment_amount ?? 0), 0);
-  const tableClass = "w-max min-w-full border-separate border-spacing-0 overflow-hidden rounded-lg border border-[#A9ADB6] bg-white text-[12.5px]";
+  const tableClass = "w-max min-w-full border-separate border-spacing-0 overflow-clip rounded-lg border border-[#A9ADB6] bg-white text-[12.5px]";
 
   return (
     <div>
@@ -337,7 +339,7 @@ export function CrmSheet({
         </button>
       </div>
 
-      <div className="overflow-x-auto pb-2">
+      <DualScroll>
         <table className={tableClass}>
           {header(false)}
           <tbody>{kids.map((s, i) => row(s, i))}</tbody>
@@ -347,21 +349,23 @@ export function CrmSheet({
               <td className="border-r border-[#DADDE3] bg-[#FCE5CD]" />
               <td className="border-r border-[#DADDE3] bg-[#FCE5CD] px-2 text-right font-extrabold">{sumDeposit ? fmt(sumDeposit) : ""}</td>
               <td className="border-r border-[#DADDE3] bg-[#FCE5CD] px-2 text-right font-extrabold">{sumExtra ? fmt(sumExtra) : ""}</td>
-              <td className="border-r border-[#DADDE3] bg-[#FCE5CD] px-2 font-semibold text-ink-soft">Разом: {kids.length}</td>
+              <td className="sticky left-0 z-[5] border-r border-[#DADDE3] bg-[#FCE5CD] px-2 font-semibold text-ink-soft">Разом: {kids.length}</td>
               {[...photoSlots, ...textCols].map((c) => (
                 <td key={"id" in c ? c.id : c.key} className="border-r border-[#DADDE3] bg-[#FCE5CD]" />
               ))}
             </tr>
           </tfoot>
         </table>
-      </div>
+      </DualScroll>
 
       {staff.length > 0 && (
-        <div className="mt-4 overflow-x-auto pb-2">
-          <table className={tableClass}>
-            {header(true)}
-            <tbody>{staff.map((s, i) => row(s, i))}</tbody>
-          </table>
+        <div className="mt-4">
+          <DualScroll>
+            <table className={tableClass}>
+              {header(true)}
+              <tbody>{staff.map((s, i) => row(s, i))}</tbody>
+            </table>
+          </DualScroll>
         </div>
       )}
       {kids.length === 0 && staff.length === 0 && <p className="mt-3 text-sm text-ink-soft">У класі ще немає учнів.</p>}
