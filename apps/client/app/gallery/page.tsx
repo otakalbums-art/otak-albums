@@ -195,6 +195,7 @@ export default function GalleryPage() {
   async function toggleFavorite(photoId: string) {
     setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, is_favorite: !p.is_favorite } : p)));
     await fetch(`/api/photos/${photoId}/favorite`, { method: "POST" });
+    window.dispatchEvent(new Event("otak:progress")); // помічник (app/assistant.tsx)
     // Своя зміна вже показана — запам'ятовуємо новий відбиток, щоб не тягнути весь список заново.
     try {
       const { v } = await (await fetch("/api/photos/version", { cache: "no-store" })).json();

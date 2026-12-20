@@ -3,6 +3,7 @@ import "./globals.css";
 import { SiteNav } from "./site-nav";
 import { ScrollToTop } from "./scroll-to-top";
 import { UpsellLayer } from "./upsell-layer";
+import { Assistant } from "./assistant";
 
 export const metadata: Metadata = {
   title: "Otak Albums — платформа для випускних фотозйомок",
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </header>
           <SiteNav />
           {children}
+          <Assistant />
         </div>
         <ScrollToTop />
       </body>

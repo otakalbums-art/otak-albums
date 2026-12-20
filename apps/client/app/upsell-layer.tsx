@@ -141,7 +141,7 @@ export function UpsellLayer() {
       )}
 
       {popup && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4" onClick={() => setPopup(false)}>
+        <div data-upsell-popup className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4" onClick={() => setPopup(false)}>
           <div
             onClick={(e) => e.stopPropagation()}
             className="relative max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-2xl bg-card shadow-card"

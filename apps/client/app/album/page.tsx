@@ -91,6 +91,7 @@ export default function AlbumPage() {
         setVariantId(data.variantId ?? null);
         setBasePrice(data.basePrice ?? null);
         setBaseDescription(data.baseDescription ?? null);
+        window.dispatchEvent(new Event("otak:progress")); // помічник (app/assistant.tsx)
       })
       .catch(() => {});
   }
@@ -351,6 +352,7 @@ export default function AlbumPage() {
           return (
             <button
               key={slot.id}
+              id={`slot-${slot.id}`}
               onClick={() => openPicker(slot)}
               disabled={!canPick}
               className={`flex flex-col items-start gap-2 rounded-xl border border-line bg-card p-3 text-left ${
@@ -380,7 +382,7 @@ export default function AlbumPage() {
         })}
       </div>
 
-      <div className="mt-5">
+      <div id="confirm-selection" className="mt-5 rounded-xl">
         {confirmedAt && access.editing && lock.locksAt ? (
           <p className="flex items-start gap-2 rounded-[10px] bg-[#E7F7EE] p-3.5 text-[13px] text-ok">
             <Clock className="mt-px h-4 w-4 flex-shrink-0" />

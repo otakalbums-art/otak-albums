@@ -6,3 +6,11 @@
 body {
   background-color: #F4F5F7;
 }
+
+/* Помічник (app/assistant.tsx): підсвітка місця, куди треба натиснути. */
+.otak-spotlight {
+  outline: 3px solid #460464;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 9px rgba(140, 87, 168, 0.28);
+  transition: box-shadow 0.3s, outline-color 0.3s;
+}

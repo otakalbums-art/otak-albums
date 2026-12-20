@@ -61,6 +61,7 @@ export function Questionnaire({ onBlankCount }: { onBlankCount?: (n: number) => 
       }
       setSaved(sent);
       setState("saved");
+      window.dispatchEvent(new Event("otak:progress")); // помічник (app/assistant.tsx)
       setDirty(false);
     } catch (err) {
       setError((err instanceof Error && err.message) || "Не вдалося зберегти. Спробуйте ще раз.");
