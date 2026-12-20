@@ -6,6 +6,7 @@ import { DualScroll } from "@otak/ui";
 import { frameNumber, selectionLock, slotCount, type AlbumVariant, type VariantSlotRow } from "@otak/supabase/album-variants";
 import { LinksMessage } from "./links-message";
 import { AlbumPhotosDownload } from "./album-photos-download";
+import { CrmSheet } from "./crm-sheet";
 import { ImportStudents } from "./import-students";
 import { Camera, Check, FileText, Gift, IdCard, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
@@ -729,6 +730,20 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
   const [timeGroups, setTimeGroups] = useState<TimeGroup[]>([]);
   const [optionCatalog, setOptionCatalog] = useState<CatalogOption[]>([]);
   const [pickerFor, setPickerFor] = useState<{ studentId: string; slot: Slot } | null>(null);
+  // Вигляд на комп'ютері: «Таблиця» (як Google-таблиця фотографа) або «Детально».
+  const [view, setView] = useState<"sheet" | "detailed">("sheet");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("otak-crm-view") === "detailed") setView("detailed");
+    } catch {}
+  }, []);
+  function changeView(next: "sheet" | "detailed") {
+    setView(next);
+    try {
+      localStorage.setItem("otak-crm-view", next);
+    } catch {}
+  }
+
   // Відкрита картка дитини (?student=<id> — напр. з розділу «Редагування»).
   const [cardFor, setCardFor] = useState<string | null>(null);
 
@@ -1073,7 +1088,58 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
         <AddStudentRow colSpan={0} onAdd={handleAddStudent} asCard />
       </div>
 
-      <div className="hidden md:block">
+      <div className="mb-3 hidden items-center gap-2 md:flex">
+        <div className="flex rounded-full border border-line bg-card p-[3px]">
+          {(
+            [
+              ["sheet", "Таблиця"],
+              ["detailed", "Детально"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => changeView(key)}
+              className={`rounded-full px-4 py-1.5 text-[12.5px] font-semibold ${
+                view === key ? "bg-purple text-white" : "text-ink-soft hover:text-ink"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[11.5px] text-ink-soft">
+          {view === "sheet" ? "Вигляд як у таблиці фотографа" : "Усі поля: варіант, замовлення, послуги, побажання"}
+        </span>
+      </div>
+
+      {view === "sheet" && (
+        <div className="hidden md:block">
+          <CrmSheet
+            title={title}
+            slots={slots}
+            questions={questions}
+            students={students}
+            timeGroups={timeGroups}
+            countFor={(student, slotId) => {
+              const slot = slots.find((x) => x.id === slotId);
+              return slot ? countFor(student as Student, slot) : 0;
+            }}
+            onPatch={patchStudent}
+            onAnswer={saveAnswer}
+            onQuestion={saveQuestionAnswer}
+            onPickPhotos={(studentId, slotId) => {
+              const slot = slots.find((x) => x.id === slotId);
+              if (slot) setPickerFor({ studentId, slot });
+            }}
+            onOpenCard={openCard}
+          />
+          <div className="mt-3 max-w-xl">
+            <AddStudentRow colSpan={0} onAdd={handleAddStudent} asCard />
+          </div>
+        </div>
+      )}
+
+      <div className={view === "sheet" ? "hidden" : "hidden md:block"}>
       <DualScroll>
       <table className="min-w-max border-collapse text-[13px]">
         <thead>
