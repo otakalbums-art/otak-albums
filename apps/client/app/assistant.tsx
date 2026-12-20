@@ -142,8 +142,8 @@ export function Assistant() {
   };
 
   const s = data.senior;
-  // Як і решта сайту, звертаємось на «ви» — і до батьків, і до старшокласників.
-  const t = (...v: [string, string]) => v[1];
+  // 9–11 класи — до самого учня на «ти»; садочки й 4-ті — до батьків на «ви».
+  const t = (ty: string, vy: string) => (s ? ty : vy);
   const missing = data.slots.filter((x) => x.have < x.need);
   const photosDone = data.slots.length > 0 && missing.length === 0;
 

@@ -23,7 +23,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
 
   const { data: klass } = await service
     .from("classes")
-    .select("id, album_type_id, questions, time_groups")
+    .select("id, album_type_id, questions, time_groups, crm_hidden_columns")
     .eq("id", params.classId)
     .maybeSingle();
 
@@ -173,5 +173,5 @@ export async function GET(_req: Request, { params }: { params: { classId: string
   }));
 
   const { variants, rows: variantSlots } = await loadVariants(service, klass.album_type_id);
-  return NextResponse.json({ variants, variantSlots, slots: slots ?? [], students: mappedStudents, questions, timeGroups: parseTimeGroups(klass.time_groups), optionCatalog: optionCatalog ?? [], hasAlbumType: !!klass.album_type_id });
+  return NextResponse.json({ variants, variantSlots, slots: slots ?? [], students: mappedStudents, questions, timeGroups: parseTimeGroups(klass.time_groups), optionCatalog: optionCatalog ?? [], hasAlbumType: !!klass.album_type_id, hiddenColumns: (klass as any).crm_hidden_columns ?? [] });
 }

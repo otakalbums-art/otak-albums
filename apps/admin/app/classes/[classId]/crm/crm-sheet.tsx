@@ -146,7 +146,8 @@ type Col = { key: string; label: string; kind: ColKind; head: string; cell: stri
 const argb = (hex: string) => "FF" + hex.replace("#", "").toUpperCase();
 
 export function CrmSheet({
-  classId,
+  hiddenColumns,
+  onHiddenChange,
   title,
   slots,
   questions,
@@ -159,7 +160,8 @@ export function CrmSheet({
   onPickPhotos,
   onOpenCard,
 }: {
-  classId: string;
+  hiddenColumns: string[];
+  onHiddenChange: (next: string[]) => void;
   title: string;
   slots: SheetSlot[];
   questions: Question[];
@@ -172,22 +174,10 @@ export function CrmSheet({
   onPickPhotos: (studentId: string, slotId: string) => void;
   onOpenCard: (studentId: string) => void;
 }) {
-  // Приховані колонки — для кожного класу окремо, у цьому браузері.
-  const storageKey = `otak-crm-hidden:${classId}`;
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // Приховані колонки — у базі для кожного класу (classes.crm_hidden_columns, 0032), спільні для всіх адмінів.
+  const hidden = new Set(hiddenColumns);
   const [exporting, setExporting] = useState(false);
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) setHidden(new Set(JSON.parse(raw)));
-    } catch {}
-  }, [storageKey]);
-  function setHiddenSaved(next: Set<string>) {
-    setHidden(next);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify([...next]));
-    } catch {}
-  }
+  const setHiddenSaved = (next: Set<string>) => onHiddenChange([...next]);
 
   const photoSlots = slots.filter((s) => s.kind === "photo");
   const textSlots = slots.filter((s) => s.kind === "text");

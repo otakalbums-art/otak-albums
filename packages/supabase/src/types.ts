@@ -185,6 +185,7 @@ export type Database = {
           slot_interval_min: number;
           parent_editing_enabled: boolean;
           parent_gallery_enabled: boolean;
+          crm_hidden_columns: string[];
           parent_download_enabled: boolean;
           parent_child_photos_enabled: boolean;
           price_surcharge: number;
@@ -206,6 +207,7 @@ export type Database = {
           slot_interval_min?: number;
           parent_editing_enabled?: boolean;
           parent_gallery_enabled?: boolean;
+          crm_hidden_columns?: string[];
           parent_download_enabled?: boolean;
           parent_child_photos_enabled?: boolean;
           price_surcharge?: number;
@@ -227,6 +229,7 @@ export type Database = {
           slot_interval_min?: number;
           parent_editing_enabled?: boolean;
           parent_gallery_enabled?: boolean;
+          crm_hidden_columns?: string[];
           parent_download_enabled?: boolean;
           parent_child_photos_enabled?: boolean;
           price_surcharge?: number;

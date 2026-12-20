@@ -732,6 +732,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
   const [pickerFor, setPickerFor] = useState<{ studentId: string; slot: Slot } | null>(null);
   // Вигляд на комп'ютері: «Таблиця» (як Google-таблиця фотографа) або «Детально».
   const [view, setView] = useState<"sheet" | "detailed">("sheet");
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   useEffect(() => {
     try {
       if (localStorage.getItem("otak-crm-view") === "detailed") setView("detailed");
@@ -786,6 +787,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
         setQuestions(data.questions ?? []);
         setTimeGroups(data.timeGroups ?? []);
         setOptionCatalog(data.optionCatalog ?? []);
+        setHiddenColumns(data.hiddenColumns ?? []);
       });
   }
 
@@ -807,6 +809,12 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classId]);
+
+  /** Приховані колонки «Таблиці» — одразу на екрані, потім у базу. */
+  async function saveHiddenColumns(next: string[]) {
+    setHiddenColumns(next);
+    await fetch(`/api/classes/${classId}/crm-columns`, { method: "PUT", body: JSON.stringify({ hidden: next }) }).catch(() => {});
+  }
 
   async function saveAnswer(studentId: string, slotId: string, answer: string) {
     await fetch(`/api/students/${studentId}/slots/${slotId}/answer`, {
@@ -1115,7 +1123,8 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
       {view === "sheet" && (
         <div className="hidden md:block">
           <CrmSheet
-            classId={classId}
+            hiddenColumns={hiddenColumns}
+            onHiddenChange={saveHiddenColumns}
             title={title}
             slots={slots}
             questions={questions}
