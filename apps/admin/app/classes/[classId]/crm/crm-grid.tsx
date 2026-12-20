@@ -1115,6 +1115,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
       {view === "sheet" && (
         <div className="hidden md:block">
           <CrmSheet
+            classId={classId}
             title={title}
             slots={slots}
             questions={questions}

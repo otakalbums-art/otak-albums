@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { frameNumber } from "@otak/supabase/album-variants";
 import { groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 import { DualScroll } from "@otak/ui";
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy, Download, Eye, EyeOff } from "lucide-react";
 
 /**
  * CRM класу у вигляді «як у Google-таблиці фотографа»: щільні рядки, кольорові
@@ -139,7 +139,14 @@ function CopyName({ text }: { text: string }) {
 const money = (v: number | null) => (v == null ? "" : String(v));
 const fmt = (n: number) => n.toLocaleString("uk-UA").replace(/\u00a0/g, " ");
 
+type ColKind = "num" | "time" | "deposit" | "extra" | "name" | "photo" | "text";
+type Col = { key: string; label: string; kind: ColKind; head: string; cell: string; slotId?: string; width: number };
+
+/** "#RRGGBB" -> "FFRRGGBB" для Excel. */
+const argb = (hex: string) => "FF" + hex.replace("#", "").toUpperCase();
+
 export function CrmSheet({
+  classId,
   title,
   slots,
   questions,
@@ -152,6 +159,7 @@ export function CrmSheet({
   onPickPhotos,
   onOpenCard,
 }: {
+  classId: string;
   title: string;
   slots: SheetSlot[];
   questions: Question[];
@@ -164,13 +172,56 @@ export function CrmSheet({
   onPickPhotos: (studentId: string, slotId: string) => void;
   onOpenCard: (studentId: string) => void;
 }) {
+  // Приховані колонки — для кожного класу окремо, у цьому браузері.
+  const storageKey = `otak-crm-hidden:${classId}`;
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) setHidden(new Set(JSON.parse(raw)));
+    } catch {}
+  }, [storageKey]);
+  function setHiddenSaved(next: Set<string>) {
+    setHidden(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...next]));
+    } catch {}
+  }
+
   const photoSlots = slots.filter((s) => s.kind === "photo");
   const textSlots = slots.filter((s) => s.kind === "text");
   // Порядок колонок як у таблиці фотографа: фото, далі тексти й анкета.
-  const textCols = [
+  const textList = [
     ...textSlots.map((s) => ({ key: `slot:${s.id}`, label: s.label })),
     ...questions.map((q) => ({ key: `q:${q.key}`, label: q.label })),
   ];
+  const cols: Col[] = [
+    { key: "num", label: "№", kind: "num", head: "#EFE4F4", cell: "#F4F5F7", width: 5 },
+    { key: "time", label: "Час", kind: "time", head: "#EFE4F4", cell: "#FFFFFF", width: 7 },
+    { key: "deposit", label: "Завдаток", kind: "deposit", head: "#EFE4F4", cell: "#F3F8F0", width: 10 },
+    { key: "extra", label: "Доплата", kind: "extra", head: "#EFE4F4", cell: "#F3F8F0", width: 10 },
+    { key: "name", label: "Прізвище та ім'я", kind: "name", head: "#93C47D", cell: "#B6D7A8", width: 26 },
+    ...photoSlots.map((s, i) => ({
+      key: `photo:${s.id}`,
+      label: s.label,
+      kind: "photo" as const,
+      head: PHOTO_HEAD[i % PHOTO_HEAD.length],
+      cell: FILLED,
+      slotId: s.id,
+      width: 30,
+    })),
+    ...textList.map((c, i) => ({
+      key: c.key,
+      label: c.label,
+      kind: "text" as const,
+      head: TEXT_TINTS[i % TEXT_TINTS.length][0],
+      cell: TEXT_TINTS[i % TEXT_TINTS.length][1],
+      width: 28,
+    })),
+  ];
+  const visible = cols.filter((c) => !hidden.has(c.key));
+  const hiddenCols = cols.filter((c) => hidden.has(c.key));
   const kids = students.filter((s) => !s.is_staff);
   const staff = students.filter((s) => s.is_staff);
 
@@ -198,53 +249,120 @@ export function CrmSheet({
     const v = s.values[slotId];
     return v?.kind === "photo" ? v.photos.map((p) => frameNumber(p.filename)).join(", ") : "";
   };
+  const photoState = (s: SheetStudent, slotId: string) => {
+    const v = s.values[slotId];
+    const have = v?.kind === "photo" ? v.photos.length : 0;
+    const need = countFor(s, slotId);
+    return { have, need, bg: need === 0 ? "#F4F5F7" : have >= need ? FILLED : MISSING };
+  };
+  const nameOf = (s: SheetStudent) => `${s.last_name} ${s.first_name}`;
 
-  function exportCsv() {
-    const q = (v: string | number | null | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = ["№", "Час", "Завдаток", "Доплата", "Прізвище та ім'я", "Роль", ...photoSlots.map((s) => s.label), ...textCols.map((c) => c.label)];
-    const lines = [head.map(q).join(";")];
-    [...kids, ...staff].forEach((s, i) =>
-      lines.push(
-        [
-          s.is_staff ? "" : i + 1,
-          s.shoot_time ?? "",
-          s.deposit_amount ?? "",
-          s.extra_payment_amount ?? "",
-          `${s.last_name} ${s.first_name}`,
-          s.staff_role ?? "",
-          ...photoSlots.map((p) => photoText(s, p.id)),
-          ...textCols.map((c) => textValue(s, c.key)),
-        ]
-          .map(q)
-          .join(";")
-      )
-    );
-    const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ")} — CRM.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  /** Значення клітинки для Excel (як видно в таблиці). */
+  function exportValue(c: Col, s: SheetStudent, i: number): string | number {
+    switch (c.kind) {
+      case "num":
+        return s.is_staff ? "" : i + 1;
+      case "time":
+        return s.shoot_time ?? "";
+      case "deposit":
+        return s.deposit_amount ?? "";
+      case "extra":
+        return s.extra_payment_amount ?? "";
+      case "name":
+        return s.staff_role ? `${nameOf(s)} · ${s.staff_role}` : nameOf(s);
+      case "photo":
+        return photoText(s, c.slotId!);
+      default:
+        return textValue(s, c.key);
+    }
+  }
+
+  /** Кольоровий .xlsx — ті самі колонки (лише видимі), кольори й підсумки, що на екрані. */
+  async function exportXlsx() {
+    setExporting(true);
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("CRM", { views: [{ state: "frozen", ySplit: 1 }] });
+      ws.columns = visible.map((c) => ({ width: c.width }));
+      const border = { style: "thin" as const, color: { argb: "FFC9CCD3" } };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const paint = (cell: any, hex: string) => {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(hex) } };
+        cell.border = { top: border, left: border, bottom: border, right: border };
+        cell.alignment = { vertical: "middle", wrapText: false };
+      };
+      const headerRow = (label?: string) => {
+        const r = ws.addRow(visible.map((c) => (c.kind === "name" && label ? label : c.label)));
+        r.font = { bold: true };
+        r.eachCell((cell, n) => paint(cell, visible[n - 1].head));
+      };
+      const dataRow = (s: SheetStudent, i: number) => {
+        const r = ws.addRow(visible.map((c) => exportValue(c, s, i)));
+        r.eachCell({ includeEmpty: true }, (cell, n) => {
+          const c = visible[n - 1];
+          paint(cell, c.kind === "photo" ? photoState(s, c.slotId!).bg : c.cell);
+          if (c.kind === "name") cell.font = { bold: true };
+          if (c.kind === "photo" || c.kind === "deposit" || c.kind === "extra" || c.kind === "num")
+            cell.alignment = { horizontal: "right", vertical: "middle" };
+        });
+      };
+      headerRow();
+      kids.forEach((s, i) => dataRow(s, i));
+      const totals = ws.addRow(
+        visible.map((c) =>
+          c.kind === "num" ? "Σ" : c.kind === "deposit" ? sumDeposit : c.kind === "extra" ? sumExtra : c.kind === "name" ? `Разом: ${kids.length}` : ""
+        )
+      );
+      totals.font = { bold: true };
+      totals.eachCell({ includeEmpty: true }, (cell) => paint(cell, "#FCE5CD"));
+      if (staff.length) {
+        ws.addRow([]);
+        headerRow("Персонал");
+        staff.forEach((s, i) => dataRow(s, i));
+      }
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ")} — CRM.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } finally {
+      setExporting(false);
+    }
   }
 
   function header(staffTable: boolean) {
-    const th = "border-b border-r border-[#A9ADB6] px-2 py-1.5 text-left text-[12px] font-bold text-ink whitespace-nowrap";
+    const th = "group border-b border-r border-[#A9ADB6] px-2 py-1.5 text-left text-[12px] font-bold text-ink whitespace-nowrap";
+    const size: Record<ColKind, string> = {
+      num: "w-10",
+      time: "w-14",
+      deposit: "w-20",
+      extra: "w-20",
+      name: "sticky left-0 z-10 min-w-[190px] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]",
+      photo: "min-w-[120px]",
+      text: "min-w-[130px] max-w-[240px]",
+    };
     return (
       <thead>
         <tr>
-          <th scope="col" className={`${th} w-10 bg-[#EFE4F4] text-right`}>{staffTable ? "" : "№"}</th>
-          <th scope="col" className={`${th} w-14 bg-[#EFE4F4]`}>Час</th>
-          <th scope="col" className={`${th} w-20 bg-[#EFE4F4]`}>Завдаток</th>
-          <th scope="col" className={`${th} w-20 bg-[#EFE4F4]`}>Доплата</th>
-          <th scope="col" className={`${th} sticky left-0 z-10 min-w-[190px] bg-[#93C47D] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]`}>{staffTable ? "Персонал" : "Прізвище та ім'я"}</th>
-          {photoSlots.map((s, i) => (
-            <th key={s.id} scope="col" className={`${th} min-w-[120px]`} style={{ background: PHOTO_HEAD[i % PHOTO_HEAD.length] }}>
-              {s.label}
-            </th>
-          ))}
-          {textCols.map((c, i) => (
-            <th key={c.key} scope="col" className={`${th} min-w-[130px] max-w-[240px]`} style={{ background: TEXT_TINTS[i % TEXT_TINTS.length][0] }}>
-              {c.label}
+          {visible.map((c) => (
+            <th key={c.key} scope="col" className={`${th} ${size[c.kind]}`} style={{ background: c.head }}>
+              <div className="flex items-center gap-1">
+                <span className={`flex-1 truncate ${c.kind === "num" ? "text-right" : ""}`}>
+                  {c.kind === "num" && staffTable ? "" : c.kind === "name" && staffTable ? "Персонал" : c.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHiddenSaved(new Set([...hidden, c.key]))}
+                  aria-label={`Приховати колонку «${c.label}»`}
+                  title="Приховати колонку"
+                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-ink/40 opacity-60 hover:bg-white/60 hover:text-ink group-hover:opacity-100"
+                >
+                  <EyeOff className="h-3 w-3" />
+                </button>
+              </div>
             </th>
           ))}
         </tr>
@@ -252,55 +370,71 @@ export function CrmSheet({
     );
   }
 
-  function row(s: SheetStudent, i: number) {
-    const g = groupForTime(timeGroups, s.shoot_time);
-    const name = `${s.last_name} ${s.first_name}`;
-    return (
-      <tr key={s.id}>
-        <th
-          scope="row"
-          className={`${cellBase} bg-page text-right text-[12px] font-semibold text-ink-soft`}
-          style={g ? { boxShadow: `inset 4px 0 0 ${g.color}` } : undefined}
-          title={g ? `Група: ${g.name}` : undefined}
-        >
-          {s.is_staff ? "" : i + 1}
-        </th>
-        <EditCell value={s.shoot_time ?? ""} onSave={saveTime(s)} className="text-ink-soft" placeholder="—" />
-        <EditCell value={money(s.deposit_amount)} onSave={saveMoney(s, "depositAmount")} className="bg-[#F3F8F0]" align="right" inputMode="numeric" />
-        <EditCell value={money(s.extra_payment_amount)} onSave={saveMoney(s, "extraPaymentAmount")} className="bg-[#F3F8F0]" align="right" inputMode="numeric" />
-        {/* Ім'я лишається видимим при прокрутці вправо. */}
-        <td className={`${cellBase} sticky left-0 z-[5] bg-[#B6D7A8] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]`}>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onOpenCard(s.id)}
-              title="Відкрити картку учня"
-              className="min-w-0 flex-1 truncate text-left font-bold text-ink hover:underline"
-            >
-              {name}
-              {s.staff_role && <span className="ml-1 font-normal text-[#3F5A33]">· {s.staff_role}</span>}
-            </button>
-            <CopyName text={name} />
-          </div>
-        </td>
-        {photoSlots.map((p) => {
-          const v = s.values[p.id];
-          const have = v?.kind === "photo" ? v.photos.length : 0;
-          const need = countFor(s, p.id);
-          const text = photoText(s, p.id);
-          return (
-            <td
-              key={p.id}
-              onClick={() => onPickPhotos(s.id, p.id)}
-              title={need ? `${have} з ${need} — натисніть, щоб обрати фото` : "Для варіанта альбому цієї дитини місця немає"}
-              className={`${cellBase} ${mono} cursor-pointer whitespace-nowrap text-right hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-purple`}
-              style={{ background: need === 0 ? "#F4F5F7" : have >= need ? FILLED : MISSING }}
-            >
-              {text || <span className="text-ink-soft/60">{need ? `0/${need}` : "—"}</span>}
-            </td>
-          );
-        })}
-        {textCols.map((c, i) => (
+  function cell(c: Col, s: SheetStudent, i: number) {
+    switch (c.kind) {
+      case "num": {
+        const g = groupForTime(timeGroups, s.shoot_time);
+        return (
+          <th
+            key={c.key}
+            scope="row"
+            className={`${cellBase} bg-page text-right text-[12px] font-semibold text-ink-soft`}
+            style={g ? { boxShadow: `inset 4px 0 0 ${g.color}` } : undefined}
+            title={g ? `Група: ${g.name}` : undefined}
+          >
+            {s.is_staff ? "" : i + 1}
+          </th>
+        );
+      }
+      case "time":
+        return <EditCell key={c.key} value={s.shoot_time ?? ""} onSave={saveTime(s)} className="text-ink-soft" placeholder="—" />;
+      case "deposit":
+      case "extra":
+        return (
+          <EditCell
+            key={c.key}
+            value={money(c.kind === "deposit" ? s.deposit_amount : s.extra_payment_amount)}
+            onSave={saveMoney(s, c.kind === "deposit" ? "depositAmount" : "extraPaymentAmount")}
+            className="bg-[#F3F8F0]"
+            align="right"
+            inputMode="numeric"
+          />
+        );
+      case "name":
+        return (
+          // Ім'я лишається видимим при прокрутці вправо.
+          <td key={c.key} className={`${cellBase} sticky left-0 z-[5] bg-[#B6D7A8] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]`}>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onOpenCard(s.id)}
+                title="Відкрити картку учня"
+                className="min-w-0 flex-1 truncate text-left font-bold text-ink hover:underline"
+              >
+                {nameOf(s)}
+                {s.staff_role && <span className="ml-1 font-normal text-[#3F5A33]">· {s.staff_role}</span>}
+              </button>
+              <CopyName text={nameOf(s)} />
+            </div>
+          </td>
+        );
+      case "photo": {
+        const { have, need, bg } = photoState(s, c.slotId!);
+        const text = photoText(s, c.slotId!);
+        return (
+          <td
+            key={c.key}
+            onClick={() => onPickPhotos(s.id, c.slotId!)}
+            title={need ? `${have} з ${need} — натисніть, щоб обрати фото` : "Для варіанта альбому цієї дитини місця немає"}
+            className={`${cellBase} ${mono} cursor-pointer whitespace-nowrap text-right hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-purple`}
+            style={{ background: bg }}
+          >
+            {text || <span className="text-ink-soft/60">{need ? `0/${need}` : "—"}</span>}
+          </td>
+        );
+      }
+      default:
+        return (
           <EditCell
             key={c.key}
             value={textValue(s, c.key)}
@@ -309,16 +443,16 @@ export function CrmSheet({
               return null;
             }}
             className="max-w-[240px]"
-            style={{ background: TEXT_TINTS[i % TEXT_TINTS.length][1] }}
+            style={{ background: c.cell }}
           />
-        ))}
-      </tr>
-    );
+        );
+    }
   }
 
   const sumDeposit = kids.reduce((a, s) => a + (s.deposit_amount ?? 0), 0);
   const sumExtra = kids.reduce((a, s) => a + (s.extra_payment_amount ?? 0), 0);
   const tableClass = "w-max min-w-full border-separate border-spacing-0 overflow-clip rounded-lg border border-[#A9ADB6] bg-white text-[12.5px]";
+  const foot = "border-r border-[#DADDE3] bg-[#FCE5CD] px-2 py-1.5";
 
   return (
     <div>
@@ -332,27 +466,61 @@ export function CrmSheet({
         <span>Номери — кадри з камери. Натисніть на клітинку, щоб змінити; на ім'я — щоб відкрити картку.</span>
         <button
           type="button"
-          onClick={exportCsv}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-[12.5px] font-semibold text-ink hover:bg-purple-pale"
+          onClick={exportXlsx}
+          disabled={exporting}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-[12.5px] font-semibold text-ink hover:bg-purple-pale disabled:opacity-60"
         >
-          <Download className="h-3.5 w-3.5" /> Завантажити для Excel
+          <Download className="h-3.5 w-3.5" /> {exporting ? "Готуємо файл…" : "Завантажити в Excel"}
         </button>
       </div>
+
+      {hiddenCols.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]">
+          <span className="font-semibold text-ink-soft">Приховані колонки:</span>
+          {hiddenCols.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => {
+                const next = new Set(hidden);
+                next.delete(c.key);
+                setHiddenSaved(next);
+              }}
+              title="Показати колонку знову"
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-2.5 py-1 font-semibold text-ink hover:bg-purple-pale"
+            >
+              <Eye className="h-3 w-3 text-purple" /> {c.label}
+            </button>
+          ))}
+          <button type="button" onClick={() => setHiddenSaved(new Set())} className="px-1.5 py-1 font-semibold text-purple hover:underline">
+            Показати всі
+          </button>
+        </div>
+      )}
 
       <DualScroll>
         <table className={tableClass}>
           {header(false)}
-          <tbody>{kids.map((s, i) => row(s, i))}</tbody>
+          <tbody>
+            {kids.map((s, i) => (
+              <tr key={s.id}>{visible.map((c) => cell(c, s, i))}</tr>
+            ))}
+          </tbody>
           <tfoot>
             <tr>
-              <th scope="row" className="border-r border-[#DADDE3] bg-[#FCE5CD] px-2 py-1.5 text-right">Σ</th>
-              <td className="border-r border-[#DADDE3] bg-[#FCE5CD]" />
-              <td className="border-r border-[#DADDE3] bg-[#FCE5CD] px-2 text-right font-extrabold">{sumDeposit ? fmt(sumDeposit) : ""}</td>
-              <td className="border-r border-[#DADDE3] bg-[#FCE5CD] px-2 text-right font-extrabold">{sumExtra ? fmt(sumExtra) : ""}</td>
-              <td className="sticky left-0 z-[5] border-r border-[#DADDE3] bg-[#FCE5CD] px-2 font-semibold text-ink-soft">Разом: {kids.length}</td>
-              {[...photoSlots, ...textCols].map((c) => (
-                <td key={"id" in c ? c.id : c.key} className="border-r border-[#DADDE3] bg-[#FCE5CD]" />
-              ))}
+              {visible.map((c) =>
+                c.kind === "num" ? (
+                  <th key={c.key} scope="row" className={`${foot} text-right`}>Σ</th>
+                ) : c.kind === "deposit" || c.kind === "extra" ? (
+                  <td key={c.key} className={`${foot} text-right font-extrabold`}>
+                    {(c.kind === "deposit" ? sumDeposit : sumExtra) ? fmt(c.kind === "deposit" ? sumDeposit : sumExtra) : ""}
+                  </td>
+                ) : c.kind === "name" ? (
+                  <td key={c.key} className={`${foot} sticky left-0 z-[5] font-semibold text-ink-soft`}>Разом: {kids.length}</td>
+                ) : (
+                  <td key={c.key} className={foot} />
+                )
+              )}
             </tr>
           </tfoot>
         </table>
@@ -363,7 +531,11 @@ export function CrmSheet({
           <DualScroll>
             <table className={tableClass}>
               {header(true)}
-              <tbody>{staff.map((s, i) => row(s, i))}</tbody>
+              <tbody>
+                {staff.map((s, i) => (
+                  <tr key={s.id}>{visible.map((c) => cell(c, s, i))}</tr>
+                ))}
+              </tbody>
             </table>
           </DualScroll>
         </div>
