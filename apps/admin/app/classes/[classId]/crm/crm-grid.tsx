@@ -1,5 +1,6 @@
 "use client";
 
+import { HideableBlock } from "@/app/hidden-blocks";
 import { useEffect, useMemo, useState } from "react";
 import { PhotoPicker } from "./photo-picker";
 import { DualScroll } from "@otak/ui";
@@ -10,7 +11,7 @@ import { CrmSheet } from "./crm-sheet";
 import { ImportStudents } from "./import-students";
 import { Camera, Check, FileText, Gift, IdCard, Lock, MessageSquare, Pencil, Plus, ScanFace, ShoppingBag, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@otak/supabase/browser";
-import { classChannel, groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
+import { classChannel, groupForTime, type Question, type TimeGroup, formatPhone, normalizePhone } from "@otak/supabase/cabinet";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -48,6 +49,7 @@ type Student = {
   shoot_time: string | null;
   deposit_amount: number | null;
   extra_payment_amount: number | null;
+  phone?: string | null;
   answers: Record<string, string>;
   options: { optionId: string; name: string; quantity: number }[];
   photoComments?: { photoId: string; filename: string; comment: string; updatedAt: string }[];
@@ -441,6 +443,57 @@ function MoneyCell({ value, onSave }: { value: number | null; onSave: (next: num
 }
 
 /** Час зйомки — адмін може поставити будь-який; помилка, якщо він зайнятий іншою дитиною. */
+/** Номер телефону для «Безпеки» (0033): показ +38 0XX XXX XX XX, введення з 0. */
+function PhoneCell({
+  value,
+  required,
+  onSave,
+}: {
+  value: string | null | undefined;
+  required: boolean;
+  onSave: (next: string) => Promise<string | null>;
+}) {
+  const [draft, setDraft] = useState(formatPhone(value));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setDraft(formatPhone(value)), [value]);
+
+  async function save() {
+    if (draft.trim() === formatPhone(value)) return;
+    if (draft.trim() && !normalizePhone(draft)) {
+      setError("Номер у форматі 067 123 45 67");
+      return;
+    }
+    setSaving(true);
+    const err = await onSave(draft.trim());
+    setSaving(false);
+    setError(err);
+  }
+
+  return (
+    <div>
+      <input
+        value={draft}
+        inputMode="tel"
+        disabled={saving}
+        placeholder={required ? "немає номера" : "067 123 45 67"}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setError(null);
+        }}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        className={`w-[170px] rounded-[7px] border px-2 py-1 text-[13px] outline-none focus:border-purple ${
+          required && !value ? "border-warn/50 bg-[#FCE4E4]" : "border-line bg-page"
+        }`}
+      />
+      {error && <div className="mt-0.5 text-[11px] font-semibold text-warn">{error}</div>}
+    </div>
+  );
+}
+
 function TimeCell({
   value,
   group,
@@ -721,7 +774,19 @@ function AddStudentRow({
   );
 }
 
-export function CrmGrid({ classId, title, shootDate }: { classId: string; title: string; shootDate: string | null }) {
+export function CrmGrid({
+  classId,
+  title,
+  shootDate,
+  linksIntro,
+  phoneCheckEnabled,
+}: {
+  classId: string;
+  title: string;
+  shootDate: string | null;
+  linksIntro?: string | null;
+  phoneCheckEnabled?: boolean;
+}) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [variants, setVariants] = useState<AlbumVariant[]>([]);
   const [variantSlots, setVariantSlots] = useState<VariantSlotRow[]>([]);
@@ -733,6 +798,13 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
   // Вигляд на комп'ютері: «Таблиця» (як Google-таблиця фотографа) або «Детально».
   const [view, setView] = useState<"sheet" | "detailed">("sheet");
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  // «Безпека» (0033) — перемикач угорі сторінки шле подію, щоб підсвітити порожні номери.
+  const [phoneCheck, setPhoneCheck] = useState(!!phoneCheckEnabled);
+  useEffect(() => {
+    const on = (e: Event) => setPhoneCheck(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener("otak:phone-check", on);
+    return () => window.removeEventListener("otak:phone-check", on);
+  }, []);
   useEffect(() => {
     try {
       if (localStorage.getItem("otak-crm-view") === "detailed") setView("detailed");
@@ -972,6 +1044,14 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
                       onSave={(next) => patchStudent(student.id, { shootTime: next })}
                     />
                   </div>
+                  <div>
+                    <div className={label}>Номер телефону</div>
+                    <PhoneCell
+                      value={student.phone}
+                      required={phoneCheck && !student.is_staff}
+                      onSave={(next) => patchStudent(student.id, { phone: next })}
+                    />
+                  </div>
                   {hasSlots && (
                     <div className="min-w-[120px] flex-1">
                       <div className={label}>Прогрес</div>
@@ -1078,8 +1158,15 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
 
   return (
     <div>
-      <LinksMessage students={students} timeGroups={timeGroups} title={title} shootDate={shootDate} />
-      {slots.some((s) => s.kind === "photo") && <AlbumPhotosDownload classId={classId} />}
+      <HideableBlock id="crm.links" title="Повідомлення з посиланнями" barClassName="mb-4">
+        <LinksMessage students={students} timeGroups={timeGroups} title={title} shootDate={shootDate} introTemplate={linksIntro} />
+      </HideableBlock>
+      {slots.some((s) => s.kind === "photo") && (
+        <HideableBlock id="crm.download" title="Завантаження альбому" barClassName="mb-4">
+          <AlbumPhotosDownload classId={classId} />
+        </HideableBlock>
+      )}
+      <HideableBlock id="crm.import" title="Імпорт учнів" barClassName="mb-4">
       <ImportStudents
         classId={classId}
         hasTimeGroups={timeGroups.length > 0}
@@ -1090,6 +1177,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
           else await refetch();
         }}
       />
+      </HideableBlock>
       {/* Телефон: кожна дитина — картка з тими самими полями, що й рядок таблиці. */}
       <div className="flex flex-col gap-3 md:hidden">
         {students.map((student, i) => renderCard(student, i))}
@@ -1142,6 +1230,7 @@ export function CrmGrid({ classId, title, shootDate }: { classId: string; title:
               if (slot) setPickerFor({ studentId, slot });
             }}
             onOpenCard={openCard}
+            phoneRequired={phoneCheck}
           />
           <div className="mt-3 max-w-xl">
             <AddStudentRow colSpan={0} onAdd={handleAddStudent} asCard />

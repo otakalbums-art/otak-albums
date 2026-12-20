@@ -18,7 +18,7 @@ export const ADMIN_TABS = [
   { key: "ftp", label: "Прийом з камер (Wi-Fi)", href: "/ftp-import" },
   { key: "album_types", label: "Типи альбомів", href: "/album-types" },
   { key: "editing", label: "Редагування", href: "/editing" },
-  { key: "nav_buttons", label: "Кнопки навігації", href: "/nav-buttons" },
+  { key: "nav_buttons", label: "Кнопки та тексти", href: "/nav-buttons" },
   { key: "mom_links", label: "Для мам", href: "/mom-links" },
   { key: "backup", label: "Сховище", href: "/backup" },
 ] as const;

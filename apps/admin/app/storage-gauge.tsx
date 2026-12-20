@@ -31,7 +31,7 @@ export function StorageGauge({
   const color = pct >= 90 ? "bg-warn" : pct >= 75 ? "bg-[#F2994A]" : "bg-purple";
 
   return (
-    <a href="/backup" className="mb-4 block">
+    <a href="/backup" className="block">
       <Card menu={false} className="transition-colors hover:border-purple-soft">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <span className="flex items-center gap-1.5 text-[13.5px] font-bold">

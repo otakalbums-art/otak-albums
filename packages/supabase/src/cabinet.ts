@@ -182,3 +182,42 @@ export function cleanPersonName(value: unknown) {
 }
 export const NAME_ERROR = "Вкажіть прізвище та ім'я: лише літери, апостроф і дефіс";
 export const NAME_TAKEN_ERROR = "У класі вже є дитина з таким прізвищем та ім'ям";
+
+/**
+ * Вступ повідомлення з персональними посиланнями (CRM → «Повідомлення з
+ * посиланнями»). Задається для типу альбому в «Кнопки та тексти»
+ * (album_types.links_intro, 0033). Підстановки: {клас}, {дата}; рядок з
+ * {дата} пропускається, якщо дати зйомки ще немає.
+ */
+export const DEFAULT_LINKS_INTRO =
+  "{клас} — персональні посилання для батьків\nФотосесія: {дата}\nЗа своїм посиланням можна обрати час, заповнити анкету й пізніше переглянути фото.";
+
+export function renderLinksIntro(template: string | null | undefined, title: string, date: string | null) {
+  const t = (template ?? "").trim() ? (template as string) : DEFAULT_LINKS_INTRO;
+  return t
+    .split("\n")
+    .filter((line) => date || !line.includes("{дата}"))
+    .map((line) => line.split("{клас}").join(title).split("{дата}").join(date ?? ""))
+    .join("\n")
+    .trim();
+}
+
+/**
+ * Номер телефону для «Безпеки» (0033): зберігаємо як 380XXXXXXXXX.
+ * Приймає «067 123 45 67», «0671234567», «+380671234567», «380…», «671234567».
+ */
+export function normalizePhone(input: unknown): string | null {
+  const d = String(input ?? "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("380")) return d;
+  if (d.length === 11 && d.startsWith("80")) return "3" + d;
+  if (d.length === 10 && d.startsWith("0")) return "38" + d;
+  if (d.length === 9) return "380" + d;
+  return null;
+}
+
+/** 380671234567 -> «+38 067 123 45 67». */
+export function formatPhone(phone: string | null | undefined) {
+  if (!phone || phone.length !== 12) return phone ?? "";
+  const l = phone.slice(2);
+  return `+38 ${l.slice(0, 3)} ${l.slice(3, 6)} ${l.slice(6, 8)} ${l.slice(8)}`;
+}

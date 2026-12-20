@@ -9,6 +9,7 @@ import { StorageGauge } from "./storage-gauge";
 import { ArrowRight, Mail, Radio } from "lucide-react";
 import { ClassFilterChips, matchesClassFilter, parseClassFilter } from "@/lib/class-filters";
 import { ConfirmedAsPaidToggle } from "./confirmed-as-paid-toggle";
+import { HideableBlock } from "./hidden-blocks";
 
 const PALETTE = ["#460464", "#8C57A8", "#C6A3D6", "#1FAA59", "#E14F4F", "#8A8E98"];
 
@@ -166,7 +167,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2.5">
+      <HideableBlock id="dash.status" title="Статуси прийому й посилань" className="mb-4">
+      <div className="flex flex-wrap items-center gap-2.5">
         <StatusChip status={ftp.running ? "active" : "off"}>
           <span className="inline-flex items-center gap-1">
             <Radio className="h-3 w-3" />
@@ -180,13 +182,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
           </span>
         </StatusChip>
       </div>
+      </HideableBlock>
 
+      <HideableBlock id="dash.storage" title="Сховище" className="mb-4">
       <StorageGauge
         bucket={b2Bucket}
         asOf={lastRun?.finishedAt ?? (b2Bucket ? new Date().toISOString() : null)}
         movedFiles={movedFiles ?? 0}
         totalFiles={totalFiles ?? 0}
       />
+      </HideableBlock>
 
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         <ClassFilterChips
@@ -196,7 +201,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
         />
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+      <HideableBlock id="dash.stats" title="Лічильники класів і учнів" className="mb-4">
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
         <Card menu={false}>
           <div className="text-[30px] font-extrabold text-purple-deep">{shownClasses.length}</div>
           <div className="text-xs font-semibold text-ink-soft">Активних класів</div>
@@ -216,8 +222,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
           <div className="text-xs font-semibold text-ink-soft">Середній прогрес відбору</div>
         </Card>
       </div>
+      </HideableBlock>
 
-      <Card title="Фінанси" menu={false} className="mb-4">
+      <HideableBlock id="dash.finance" title="Фінанси" className="mb-4">
+      <Card title="Фінанси" menu={false}>
         <div className="mb-3">
           <ConfirmedAsPaidToggle initial={confirmedAsPaid} />
         </div>
@@ -262,7 +270,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
           </div>
         </div>
       </Card>
+      </HideableBlock>
 
+      <HideableBlock id="dash.progress" title="Прогрес відбору фото за класами">
       <Card title="Прогрес відбору фото за класами">
         <div className="flex flex-col gap-3.5">
           {classProgress.map((c) => (
@@ -293,8 +303,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
           )}
         </div>
       </Card>
+      </HideableBlock>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <HideableBlock id="dash.categories" title="Фото за категоріями">
         <Card title="Фото за категоріями" menu={false}>
           {categorySegments.length > 0 ? (
             <Donut segments={categorySegments} centerLabel={totalPhotos} />
@@ -302,6 +314,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
             <p className="text-sm text-ink-soft">Фото ще не завантажені.</p>
           )}
         </Card>
+        </HideableBlock>
+        <HideableBlock id="dash.album_types" title="Класи за типами альбомів">
         <Card title="Класи за типами альбомів" menu={false}>
           {albumTypeSegments.length > 0 ? (
             <Donut segments={albumTypeSegments} centerLabel={shownClasses.length} />
@@ -309,6 +323,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
             <p className="text-sm text-ink-soft">Класів ще немає.</p>
           )}
         </Card>
+        </HideableBlock>
       </div>
     </div>
   );

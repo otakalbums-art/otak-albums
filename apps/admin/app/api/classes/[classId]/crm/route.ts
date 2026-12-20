@@ -43,7 +43,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
   const { data: students } = await service
     .from("students")
     .select(
-      "id, first_name, last_name, is_staff, staff_role, order_status, order_amount, paid_amount, selection_confirmed_at, edit_until, face_search_consent_at, album_variant_id, access_token, shoot_time, deposit_amount, extra_payment_amount"
+      "id, first_name, last_name, is_staff, staff_role, order_status, order_amount, paid_amount, selection_confirmed_at, edit_until, face_search_consent_at, album_variant_id, access_token, shoot_time, deposit_amount, extra_payment_amount, phone"
     )
     .eq("class_id", params.classId)
     .order("is_staff")
@@ -166,6 +166,7 @@ export async function GET(_req: Request, { params }: { params: { classId: string
     shoot_time: s.shoot_time ? String(s.shoot_time).slice(0, 5) : null,
     deposit_amount: s.deposit_amount,
     extra_payment_amount: s.extra_payment_amount,
+    phone: s.phone ?? null,
     answers: answersByStudent.get(s.id) ?? {},
     options: optionsByStudent.get(s.id) ?? [],
     photoComments: commentsByStudent.get(s.id) ?? [],

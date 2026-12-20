@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { randomBytes } from "crypto";
+import { cookies } from "next/headers";
 import { createSupabaseServiceRoleClient } from "@otak/supabase";
-import { classTitle } from "@otak/supabase/cabinet";
-import { notifyAdmins } from "@otak/push";
+import { issueLinkSession, setSessionCookie } from "@/lib/link-session";
+import { phoneCheckRequired } from "@/lib/phone-gate";
 
 /**
  * GET /k/[token] — персональне посилання дитини (students.access_token).
@@ -10,14 +10,17 @@ import { notifyAdmins } from "@otak/push";
  * саму сесійну cookie, що й вхід за прізвищем, тож після нього працюють і
  * кабінет, і галерея, і формування альбому. Повторний перехід за
  * посиланням (інший телефон, PWA) просто відновлює сесію.
+ *
+ * «Безпека» (0033): якщо в класі увімкнено перевірку і в дитини є номер, новий
+ * пристрій спершу йде на /k/[token]/verify; уже залогінений пристрій — одразу в галерею.
  */
-const SESSION_DAYS = 365;
+export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, { params }: { params: { token: string } }) {
   const supabase = createSupabaseServiceRoleClient();
   const { data: student } = await supabase
     .from("students")
-    .select("id, first_name, last_name, session_token, first_login_at, classes(id, name, schools(name), status)")
+    .select("id, first_name, last_name, session_token, first_login_at, phone, classes(id, name, schools(name), status, phone_check_enabled)")
     .eq("access_token", params.token)
     .maybeSingle();
 
@@ -26,32 +29,14 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     return NextResponse.redirect(new URL("/link-invalid", req.url));
   }
 
-  // Наявну сесію не перезаписуємо — інакше вхід з другого телефона розлогінив би перший.
-  const sessionToken = student.session_token ?? randomBytes(24).toString("hex");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  const isFirstLogin = !student.first_login_at;
-
-  const update: Record<string, unknown> = { session_token: sessionToken, session_expires_at: expiresAt.toISOString() };
-  if (isFirstLogin) update.first_login_at = new Date().toISOString();
-  await supabase.from("students").update(update as never).eq("id", student.id);
-
-  if (isFirstLogin) {
-    notifyAdmins(supabase, {
-      tab: "crm",
-      title: "Батьки відкрили кабінет",
-      body: `${student.last_name} ${student.first_name} (${classTitle(klass.schools?.name, klass.name)}) — вперше за персональним посиланням`,
-      url: `/classes/${klass.id}/crm`,
-    }).catch((err) => console.error("[push] first-login notify:", err));
+  if (phoneCheckRequired(klass, student)) {
+    const current = cookies().get("otak_session")?.value;
+    if (!current || current !== student.session_token) {
+      return NextResponse.redirect(new URL(`/k/${encodeURIComponent(params.token)}/verify`, req.url));
+    }
   }
 
+  const { sessionToken, expiresAt } = await issueLinkSession(supabase, student as any, klass);
   // Одразу в галерею — головне, заради чого батьки відкривають посилання (кабінет — у меню).
-  const res = NextResponse.redirect(new URL("/gallery", req.url));
-  res.cookies.set("otak_session", sessionToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    expires: expiresAt,
-    path: "/",
-  });
-  return res;
+  return setSessionCookie(NextResponse.redirect(new URL("/gallery", req.url)), sessionToken, expiresAt);
 }

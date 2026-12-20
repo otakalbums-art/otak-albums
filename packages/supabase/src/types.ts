@@ -83,6 +83,7 @@ export type Database = {
           category: string | null;
           sort_order: number;
           base_description: string | null;
+          links_intro: string | null;
         };
         Insert: {
           id?: string;
@@ -95,6 +96,7 @@ export type Database = {
           category?: string | null;
           sort_order?: number;
           base_description?: string | null;
+          links_intro?: string | null;
         };
         Update: {
           id?: string;
@@ -107,6 +109,7 @@ export type Database = {
           category?: string | null;
           sort_order?: number;
           base_description?: string | null;
+          links_intro?: string | null;
         };
         Relationships: [];
       };
@@ -186,6 +189,7 @@ export type Database = {
           parent_editing_enabled: boolean;
           parent_gallery_enabled: boolean;
           crm_hidden_columns: string[];
+          phone_check_enabled: boolean;
           parent_download_enabled: boolean;
           parent_child_photos_enabled: boolean;
           price_surcharge: number;
@@ -208,6 +212,7 @@ export type Database = {
           parent_editing_enabled?: boolean;
           parent_gallery_enabled?: boolean;
           crm_hidden_columns?: string[];
+          phone_check_enabled?: boolean;
           parent_download_enabled?: boolean;
           parent_child_photos_enabled?: boolean;
           price_surcharge?: number;
@@ -230,6 +235,7 @@ export type Database = {
           parent_editing_enabled?: boolean;
           parent_gallery_enabled?: boolean;
           crm_hidden_columns?: string[];
+          phone_check_enabled?: boolean;
           parent_download_enabled?: boolean;
           parent_child_photos_enabled?: boolean;
           price_surcharge?: number;
@@ -295,6 +301,9 @@ export type Database = {
           staff_role: string | null;
           selection_confirmed_at: string | null;
           edit_until: string | null;
+          phone: string | null;
+          phone_fail_count: number;
+          phone_fail_at: string | null;
           face_search_consent_at: string | null;
           album_variant_id: string | null;
           first_login_at: string | null;
@@ -320,6 +329,9 @@ export type Database = {
           staff_role?: string | null;
           selection_confirmed_at?: string | null;
           edit_until?: string | null;
+          phone?: string | null;
+          phone_fail_count?: number;
+          phone_fail_at?: string | null;
           face_search_consent_at?: string | null;
           album_variant_id?: string | null;
           first_login_at?: string | null;
@@ -345,6 +357,9 @@ export type Database = {
           staff_role?: string | null;
           selection_confirmed_at?: string | null;
           edit_until?: string | null;
+          phone?: string | null;
+          phone_fail_count?: number;
+          phone_fail_at?: string | null;
           face_search_consent_at?: string | null;
           album_variant_id?: string | null;
           first_login_at?: string | null;
@@ -493,9 +508,9 @@ export type Database = {
         Relationships: [];
       };
       admin_users: {
-        Row: { id: string; full_name: string | null; created_at: string; role_id: string };
-        Insert: { id: string; full_name?: string | null; created_at?: string; role_id: string };
-        Update: { id?: string; full_name?: string | null; created_at?: string; role_id?: string };
+        Row: { id: string; full_name: string | null; created_at: string; role_id: string; hidden_blocks: string[] };
+        Insert: { id: string; full_name?: string | null; created_at?: string; role_id: string; hidden_blocks?: string[] };
+        Update: { id?: string; full_name?: string | null; created_at?: string; role_id?: string; hidden_blocks?: string[] };
         // id -> auth.users(id) навмисно не включено — інша схема (auth, не
         // public), postgrest-js embed-резолюція її й так не використовує.
         Relationships: [

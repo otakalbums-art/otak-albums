@@ -67,6 +67,8 @@ export async function PATCH(req: Request, { params }: { params: { classId: strin
   }
   if (body.albumTypeId !== undefined) update.album_type_id = body.albumTypeId || null;
   if (body.parentEditingEnabled !== undefined) update.parent_editing_enabled = !!body.parentEditingEnabled;
+  // «Безпека» (0033): вхід за персональним посиланням лише після номера телефону.
+  if (body.phoneCheckEnabled !== undefined) update.phone_check_enabled = !!body.phoneCheckEnabled;
   if (body.parentGalleryEnabled !== undefined) update.parent_gallery_enabled = !!body.parentGalleryEnabled;
   if (body.parentDownloadEnabled !== undefined) update.parent_download_enabled = !!body.parentDownloadEnabled;
   if (body.parentChildPhotosEnabled !== undefined) update.parent_child_photos_enabled = !!body.parentChildPhotosEnabled;

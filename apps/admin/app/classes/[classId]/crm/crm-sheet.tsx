@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { frameNumber } from "@otak/supabase/album-variants";
-import { groupForTime, type Question, type TimeGroup } from "@otak/supabase/cabinet";
+import { formatPhone, groupForTime, normalizePhone, type Question, type TimeGroup } from "@otak/supabase/cabinet";
 import { DualScroll } from "@otak/ui";
 import { Check, Copy, Download, Eye, EyeOff } from "lucide-react";
 
@@ -22,6 +22,7 @@ type SheetStudent = {
   shoot_time: string | null;
   deposit_amount: number | null;
   extra_payment_amount: number | null;
+  phone?: string | null;
   answers: Record<string, string>;
   values: Record<string, { kind: "photo"; photos: { filename: string }[] } | { kind: "text"; answer: string }>;
 };
@@ -58,7 +59,7 @@ function EditCell({
   className?: string;
   style?: React.CSSProperties;
   align?: "left" | "right";
-  inputMode?: "numeric" | "text";
+  inputMode?: "numeric" | "text" | "tel";
   placeholder?: string;
   wrap?: boolean;
 }) {
@@ -139,7 +140,7 @@ function CopyName({ text }: { text: string }) {
 const money = (v: number | null) => (v == null ? "" : String(v));
 const fmt = (n: number) => n.toLocaleString("uk-UA").replace(/\u00a0/g, " ");
 
-type ColKind = "num" | "time" | "deposit" | "extra" | "name" | "photo" | "text";
+type ColKind = "num" | "time" | "deposit" | "extra" | "name" | "phone" | "photo" | "text";
 type Col = { key: string; label: string; kind: ColKind; head: string; cell: string; slotId?: string; width: number };
 
 /** "#RRGGBB" -> "FFRRGGBB" для Excel. */
@@ -159,6 +160,7 @@ export function CrmSheet({
   onQuestion,
   onPickPhotos,
   onOpenCard,
+  phoneRequired = false,
 }: {
   hiddenColumns: string[];
   onHiddenChange: (next: string[]) => void;
@@ -173,6 +175,8 @@ export function CrmSheet({
   onQuestion: (studentId: string, key: string, answer: string) => Promise<void>;
   onPickPhotos: (studentId: string, slotId: string) => void;
   onOpenCard: (studentId: string) => void;
+  /** Увімкнена «Безпека» — порожні номери підсвічуються. */
+  phoneRequired?: boolean;
 }) {
   // Приховані колонки — у базі для кожного класу (classes.crm_hidden_columns, 0032), спільні для всіх адмінів.
   const hidden = new Set(hiddenColumns);
@@ -192,6 +196,7 @@ export function CrmSheet({
     { key: "deposit", label: "Завдаток", kind: "deposit", head: "#EFE4F4", cell: "#F3F8F0", width: 10 },
     { key: "extra", label: "Доплата", kind: "extra", head: "#EFE4F4", cell: "#F3F8F0", width: 10 },
     { key: "name", label: "Прізвище та ім'я", kind: "name", head: "#93C47D", cell: "#B6D7A8", width: 26 },
+    { key: "phone", label: "Номер телефону", kind: "phone", head: "#EFE4F4", cell: "#FFFFFF", width: 18 },
     ...photoSlots.map((s, i) => ({
       key: `photo:${s.id}`,
       label: s.label,
@@ -228,6 +233,10 @@ export function CrmSheet({
     if (t && !(Number(t) >= 0)) return Promise.resolve("Невірна сума");
     return onPatch(s.id, { [field]: t === "" ? null : Number(t) });
   };
+  const savePhone = (s: SheetStudent) => (next: string) => {
+    if (next.trim() && !normalizePhone(next)) return Promise.resolve("Номер у форматі 067 123 45 67");
+    return onPatch(s.id, { phone: next.trim() });
+  };
   const saveTime = (s: SheetStudent) => (next: string) => {
     const t = next.trim().replace(".", ":");
     const m = t.match(/^(\d{1,2}):(\d{2})$/);
@@ -258,6 +267,8 @@ export function CrmSheet({
         return s.deposit_amount ?? "";
       case "extra":
         return s.extra_payment_amount ?? "";
+      case "phone":
+        return formatPhone(s.phone);
       case "name":
         return s.staff_role ? `${nameOf(s)} · ${s.staff_role}` : nameOf(s);
       case "photo":
@@ -330,6 +341,7 @@ export function CrmSheet({
       time: "w-14",
       deposit: "w-20",
       extra: "w-20",
+      phone: "min-w-[140px]",
       name: "sticky left-0 z-10 min-w-[190px] shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)]",
       photo: "min-w-[120px]",
       text: "min-w-[130px] max-w-[240px]",
@@ -388,6 +400,17 @@ export function CrmSheet({
             className="bg-[#F3F8F0]"
             align="right"
             inputMode="numeric"
+          />
+        );
+      case "phone":
+        return (
+          <EditCell
+            key={c.key}
+            value={formatPhone(s.phone)}
+            onSave={savePhone(s)}
+            className={`whitespace-nowrap ${phoneRequired && !s.phone && !s.is_staff ? "bg-[#FCE4E4]" : ""}`}
+            placeholder={phoneRequired && !s.is_staff ? "немає номера" : "—"}
+            inputMode="tel"
           />
         );
       case "name":

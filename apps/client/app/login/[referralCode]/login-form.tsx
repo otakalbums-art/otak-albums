@@ -11,6 +11,9 @@ export function LoginForm({ referralCode, className, schoolName }: { referralCod
   const router = useRouter();
   const [lastName, setLastName] = useState("");
   const [firstName, setFirstName] = useState("");
+  // «Безпека»: сервер просить номер телефону, якщо в класі увімкнена перевірка.
+  const [needPhone, setNeedPhone] = useState(false);
+  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,13 +25,14 @@ export function LoginForm({ referralCode, className, schoolName }: { referralCod
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lastName, firstName, referralCode }),
+        body: JSON.stringify({ lastName, firstName, referralCode, phone: needPhone ? phone.replace(/\D/g, "") : undefined }),
       });
       if (!res.ok) {
         // /api/auth/login завжди повертає конкретне {error} — 401 "не
         // знайдено" чи 404 "клас не знайдено" — показуємо його як є, а не
         // однаковий загальний текст для будь-якої причини провалу.
         const body = await res.json().catch(() => null);
+        if (body?.needPhone) setNeedPhone(true);
         throw new Error(body?.error ?? "Неправильні дані для входу. Перевірте написання прізвища та імені.");
       }
       // Запам'ятовуємо код для майбутніх редіректів на 401 (session-redirect.ts)
@@ -76,6 +80,24 @@ export function LoginForm({ referralCode, className, schoolName }: { referralCod
               className="w-full rounded-[9px] border-[1.5px] border-line bg-page px-3.5 py-[11px] text-[13.5px] focus:border-purple focus:bg-white focus:outline-none"
             />
           </div>
+          {needPhone && (
+            <div className="mb-3.5">
+              <label className="mb-1.5 block text-[11.5px] font-semibold text-ink-soft">Номер телефону</label>
+              <div className="flex overflow-hidden rounded-[9px] border-[1.5px] border-line bg-page focus-within:border-purple focus-within:bg-white">
+                <span className="flex items-center border-r border-line bg-purple-pale px-3 text-[13.5px] font-bold text-purple-deep">+38</span>
+                <input
+                  required
+                  autoFocus
+                  type="tel"
+                  inputMode="numeric"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, "").slice(0, 13))}
+                  placeholder="067 123 45 67"
+                  className="min-w-0 flex-1 bg-transparent px-3 py-[11px] text-[13.5px] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
           {error && <p className="mb-3 text-[12.5px] text-warn">{error}</p>}
           <Button type="submit" disabled={loading}>
             {loading ? "Входимо…" : "Увійти до галереї"}

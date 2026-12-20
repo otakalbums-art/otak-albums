@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy, MessageSquareText, X } from "lucide-react";
-import { groupForTime, type TimeGroup } from "@otak/supabase/cabinet";
+import { groupForTime, renderLinksIntro, type TimeGroup } from "@otak/supabase/cabinet";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -42,11 +42,14 @@ export function LinksMessage({
   timeGroups,
   title,
   shootDate,
+  introTemplate,
 }: {
   students: LinkStudent[];
   timeGroups: TimeGroup[];
   title: string;
   shootDate: string | null;
+  /** Шаблон вступу з типу альбому («Кнопки та тексти», 0033); порожньо — стандартний. */
+  introTemplate?: string | null;
 }) {
   const [text, setText] = useState<string | null>(null);
   const [label, setLabel] = useState("");
@@ -55,13 +58,7 @@ export function LinksMessage({
   const children = students.filter((s) => !s.is_staff).sort(byTimeThenName);
   const staff = students.filter((s) => s.is_staff).sort(byTimeThenName);
   const date = formatDate(shootDate);
-  const intro = [
-    `${title} — персональні посилання для батьків`,
-    date ? `Фотосесія: ${date}` : null,
-    "За своїм посиланням можна обрати час, заповнити анкету й пізніше переглянути фото.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const intro = renderLinksIntro(introTemplate, title, date);
 
   function open(nextLabel: string, body: string) {
     setLabel(nextLabel);

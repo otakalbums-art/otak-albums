@@ -4,6 +4,8 @@ import { Card } from "@otak/ui";
 import { notFound } from "next/navigation";
 import { CrmGrid } from "./crm-grid";
 import { ClassSettingsPanel } from "./class-settings-panel";
+import { SecurityToggle } from "./security-toggle";
+import { HideableBlock } from "@/app/hidden-blocks";
 
 /**
  * CRM-таблиця класу/групи — заміна ручних Google Sheets. Працює одразу після
@@ -17,21 +19,31 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
   const { data: klass } = await supabase
     .from("classes")
     .select(
-      "id, name, album_type_id, price_surcharge, shoot_date, time_groups, parent_editing_enabled, questions, schools(name), album_types(name)"
+      "id, name, album_type_id, price_surcharge, shoot_date, time_groups, parent_editing_enabled, questions, phone_check_enabled, schools(name), album_types(name, links_intro)"
     )
     .eq("id", params.classId)
     .maybeSingle();
 
   if (!klass) notFound();
 
-  const { data: albumTypes } = await supabase
-    .from("album_types")
-    .select("id, name, category, price")
-    .order("sort_order")
-    .order("created_at");
+  const [{ data: albumTypes }, { count: missingPhones }] = await Promise.all([
+    supabase.from("album_types").select("id, name, category, price").order("sort_order").order("created_at"),
+    supabase
+      .from("students")
+      .select("id", { count: "exact", head: true })
+      .eq("class_id", klass.id)
+      .eq("is_staff", false)
+      .is("phone", null),
+  ]);
 
   return (
     <Card title={`CRM — ${classTitle((klass as any).schools?.name, klass.name)}`} menu={false}>
+      <SecurityToggle
+        classId={klass.id}
+        initial={!!(klass as any).phone_check_enabled}
+        missingPhones={missingPhones ?? 0}
+      />
+      <HideableBlock id="crm.settings" title="Налаштування класу" barClassName="mb-4">
       <ClassSettingsPanel
         settings={{
           id: klass.id,
@@ -44,6 +56,8 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
         }}
         albumTypes={albumTypes ?? []}
       />
+      </HideableBlock>
+      <HideableBlock id="crm.hint" title="Підказка" barClassName="mb-4">
       <p className="mb-4 text-xs text-ink-soft">
         {klass.album_type_id ? (
           <>
@@ -58,10 +72,13 @@ export default async function ClassCrmPage({ params }: { params: { classId: stri
         Клікни на будь-яку клітинку, щоб змінити. Зміни від батьків з'являються тут автоматично.
         Через 24 години після підтвердження вибору редагування для дитини закривається («В роботі»); щоб відкрити його знову, натисни на цю позначку.
       </p>
+      </HideableBlock>
       <CrmGrid
         classId={klass.id}
         title={classTitle((klass as any).schools?.name, klass.name)}
         shootDate={klass.shoot_date}
+        linksIntro={(klass as any).album_types?.links_intro ?? null}
+        phoneCheckEnabled={!!(klass as any).phone_check_enabled}
       />
     </Card>
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { loadVariants, shiftedOrderAmount } from "@otak/supabase/album-variants";
 import { createSupabaseServiceRoleClient } from "@otak/supabase/server";
-import { cleanPersonName, NAME_ERROR, NAME_TAKEN_ERROR } from "@otak/supabase/cabinet";
+import { cleanPersonName, NAME_ERROR, NAME_TAKEN_ERROR, normalizePhone } from "@otak/supabase/cabinet";
 import { requireAdmin } from "@/lib/require-admin";
 import { broadcastClassChange } from "@/lib/class-realtime";
 
@@ -46,6 +46,18 @@ export async function PATCH(req: Request, { params }: { params: { studentId: str
     const v = money(body[field]);
     if (v === "invalid") return NextResponse.json({ error: "Невірна сума" }, { status: 400 });
     update[column] = v;
+  }
+  // Номер телефону для «Безпеки» (0033): зберігаємо як 380XXXXXXXXX, порожнє — стерти.
+  if (body.phone !== undefined) {
+    const raw = String(body.phone ?? "").trim();
+    if (!raw) update.phone = null;
+    else {
+      const phone = normalizePhone(raw);
+      if (!phone) return NextResponse.json({ error: "Невірний номер — введіть у форматі 0XX XXX XX XX" }, { status: 400 });
+      update.phone = phone;
+    }
+    update.phone_fail_count = 0;
+    update.phone_fail_at = null;
   }
 
   // Знову дати батькам редагувати: вони мають підтвердити вибір ще раз (і знову 24 год).

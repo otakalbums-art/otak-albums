@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AdminShell } from "./admin-shell";
+import { HiddenBlocksProvider } from "./hidden-blocks";
 import { createSupabaseServerClient } from "@otak/supabase/server";
 import { navTabs } from "@/lib/admin-tabs";
 import { ensureSchedulerRunning } from "@/lib/push-scheduler";
@@ -31,14 +32,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // рендеримо лише шапку з лого, без бічного меню (нема кого фільтрувати).
   let nav: { href: string; label: string }[] = [];
   let roleName: string | null = null;
+  let hiddenBlocks: string[] = [];
   if (user) {
     const { data: admin } = await supabase
       .from("admin_users")
-      .select("admin_roles(name, is_owner, tab_keys)")
+      .select("hidden_blocks, admin_roles(name, is_owner, tab_keys)")
       .eq("id", user.id)
       .maybeSingle();
     const role = (admin as any)?.admin_roles as { name: string; is_owner: boolean; tab_keys: string[] } | undefined;
     roleName = role?.name ?? null;
+    hiddenBlocks = (admin as any)?.hidden_blocks ?? [];
     const isOwner = !!role?.is_owner;
     const granted = role?.tab_keys ?? [];
     nav = navTabs(isOwner, granted);
@@ -50,9 +53,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="overflow-x-hidden font-sans text-ink antialiased">
         <div className="max-w-[1800px] px-3 pb-6 md:px-[22px] md:py-6">
           {user ? (
-            <AdminShell nav={nav} roleName={roleName}>
-              {children}
-            </AdminShell>
+            <HiddenBlocksProvider initial={hiddenBlocks}>
+              <AdminShell nav={nav} roleName={roleName}>
+                {children}
+              </AdminShell>
+            </HiddenBlocksProvider>
           ) : (
             <>
               <header className="mb-5 mt-4 flex items-center gap-[11px] md:mt-0">
